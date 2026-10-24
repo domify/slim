@@ -59,14 +59,6 @@ pub struct Slim
       self
     end
 
-    def write(bytes : Pointer(UInt8), count : Int32) : Nil
-      i = 0
-      while i < count
-        @writer.push(bytes[i])
-        i += 1
-      end
-    end
-
     # Text already on the tape, as it is or escaped: the writer reads it
     # where it lies.
     def write(text : Tape::String) : Nil
@@ -86,14 +78,14 @@ pub struct Slim
     end
   end
 
-  # Keep the <<-only sink contract. Built-in buffers copy raw byte runs;
-  # a custom writer receives a String for each run instead.
-  def self.write_bytes(buffer : B, bytes : Pointer(UInt8), count : Int32) : Nil forall B
-    buffer << String.new(count) { |dest| dest.copy_from(bytes, count) } if count > 0
+  # Keep the <<-only sink contract: *count* bytes of *text* from *start*.
+  # A tape buffer takes them where they lie; any other buffer, as a String.
+  def self.write_bytes(buffer : B, text : String, start : Int32, count : Int32) : Nil forall B
+    buffer << text[start, count] if count > 0
   end
 
-  def self.write_bytes(buffer : String::Builder | TapeBuffer, bytes : Pointer(UInt8), count : Int32) : Nil
-    buffer.write(bytes, count) if count > 0
+  def self.write_bytes(buffer : TapeBuffer, text : String, start : Int32, count : Int32) : Nil
+    buffer.write(text.as_tape[start, count]) if count > 0
   end
 
   def self.write_raw(buffer : B, value : T) : Nil forall B, T
@@ -158,11 +150,10 @@ pub struct Slim
   end
 
   def self.escape_text(buffer : B, text : String) : Nil forall B
-    ptr = text.to_unsafe
     start = 0
     i = 0
     while i < text.bytesize
-      replacement = case ptr[i]
+      replacement = case text.byte_at(i)
                     when 38_u8 then "&amp;"
                     when 60_u8 then "&lt;"
                     when 62_u8 then "&gt;"
@@ -171,20 +162,20 @@ pub struct Slim
                     else            ""
                     end
       unless replacement.empty?
-        write_bytes(buffer, ptr + start, i - start)
+        write_bytes(buffer, text, start, i - start)
         buffer << replacement
         start = i + 1
       end
       i += 1
     end
-    write_bytes(buffer, ptr + start, i - start)
+    write_bytes(buffer, text, start, i - start)
   end
 
   def self.escape(value : T) : String forall T
     text = value.to_s
     i = 0
     while i < text.bytesize
-      byte = text.to_unsafe[i]
+      byte = text.byte_at(i)
       if byte == 38_u8 || byte == 60_u8 || byte == 62_u8 || byte == 34_u8 || byte == 39_u8
         result = ""
         tape do
