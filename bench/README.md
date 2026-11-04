@@ -13,21 +13,6 @@ Current ris API:
 There is no Slim heap Buffer class and no separate heap rendering path.
 The unchanged iyi controls still use the original String-returning render.
 
-For an additional generated heap-only algorithm control compiled with iyi:
-
-```sh
-python3 ~/contribute/ris/slim/bench/run.py --include-iyi-optimized \
-  --build-dir /tmp/slim-tape-first-comparison
-```
-
-That control removes tape-specific types and overloads from benchmark
-copies and writes directly to String::Builder. It is not production code.
-It does not build since the move to ris's memory rules: `slim/process.ri`
-now uses `@[OnTape]` and `copy_to`, which iyi lacks, so `run.py` refuses
-the flag until the control gets an iyi copy of the processor.
-The generated control also passes all 53 original iyi HTML fixtures.
-Neither control edits the original iyis/slang module.
-
 Needs iyi, ris, Python 3 and GNU /usr/bin/time. Generated files go in
 /tmp/slim-tape-first-bench unless --build-dir is specified. --skip-build
 requires matching source manifests and an unchanged compiler/prelude.
@@ -50,7 +35,7 @@ the explicit String.build control uses the standard default capacity.
 ## Original Crystal Slang comparison (2026-10-16)
 
 ```sh
-python3 bench/run.py --include-crystal --include-iyi-optimized \
+python3 bench/run.py --include-crystal \
   --build-dir /tmp/slim-crystal-comparison
 ```
 
@@ -59,6 +44,10 @@ copied to a temporary lib/slim directory. All 16 library source files are
 byte-identical to the archive. String.build + Slim.embed matches its test
 helper rendering pattern; no Slim runtime or generator code is patched.
 Compiler: Crystal 1.22.0-dev [22d715b02], LLVM 21.1.8. All rows use --release.
+
+The optimized iyi rows here and below came from a heap-only control that
+`run.py` built with the former `--include-iyi-optimized` flag; it was removed
+when the processor moved to ris memory rules, which iyi cannot build.
 
 Same prepared inputs, 200,000 pages, one warm-up and seven shuffled measured
 rounds; all 128 executions succeeded with equal output sizes/checksums.

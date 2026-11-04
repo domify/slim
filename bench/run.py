@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Compile identical Slim workloads, verify bytes, measure shuffled rounds."""
-import re
 import argparse, hashlib, json, os, platform, random, shutil, statistics, subprocess, time
 from pathlib import Path
 
@@ -26,54 +25,9 @@ html lang="et"
 ''',
 }
 
-def heap_only_runtime(source):
-    """Same optimized heap implementation, without ris-only tape APIs."""
-    start = source.index("  # Owned by the caller's tape block")
-    end = source.index('  # Keep the <<-only sink contract:', start)
-    source = source[:start] + source[end:]
-    for signature in [
-        '  def self.write_bytes(buffer : TapeBuffer,',
-        '  def self.write_raw(buffer : B, value : String)',
-        '  def self.write_tape(buffer : TapeBuffer,',
-        '  def self.write_tape(buffer : String::Builder,',
-        '  def self.write_tape(buffer : B,',
-        '  def self.write_escaped(buffer : B, value : String)',
-    ]:
-        start = source.index(signature)
-        end = source.index('\n  end', start) + len('\n  end')
-        source = source[:start] + source[end:]
-    source = source.replace(' | TapeBuffer', '')
-    old_escape = """        buffer = TapeBuffer.new(text.bytesize)
-        write_escaped(buffer, text)
-        return buffer.finish"""
-    new_escape = """        buffer = String::Builder.new(text.bytesize)
-        write_escaped(buffer, text)
-        return buffer.to_s"""
-    assert old_escape in source
-    source = source.replace(old_escape, new_escape)
-    start = source.index("  # The default result is borrowed")
-    end = source.index('\nend', start)
-    source = source[:start] + """  macro render(filename, capacity = 256)
-    begin
-      %buffer = ::String::Builder.new({{capacity}})
-      ::Slim::Slim.embed({{filename}}, %buffer)
-      %buffer.to_s
-    end
-  end
-
-  macro render_string(filename, capacity = 256)
-    ::Slim::Slim.render({{filename}}, {{capacity}})
-  end
-""" + source[end:]
-    code = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith('#'))
-    assert not re.search(r'\bTapeBuffer\b|\btape\s+do\b', code)
-    return source
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--include-crystal', action='store_true', help='Include unchanged Crystal Slang 2.0.3 from archive/crystal')
-    ap.add_argument('--include-iyi-optimized', action='store_true', help='Also compile the same optimized heap implementation with iyi')
     ap.add_argument('--skip-build', action='store_true', help='Reuse binaries from an unchanged previous build')
     ap.add_argument('--iterations', type=int, default=200000)
     ap.add_argument('--rounds', type=int, default=7)
@@ -81,14 +35,10 @@ def main():
     a = ap.parse_args()
     if a.iterations < 1 or a.rounds < 1:
         ap.error('iterations and rounds must be positive')
-    if a.include_iyi_optimized:
-        ap.error('--include-iyi-optimized: slim/process.ri uses ris memory rules iyi cannot build (see bench/README.md)')
     build = a.build_dir.resolve(); build.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, IYI_CACHE_DIR=str(build/'cache'), CRYSTAL_CACHE_DIR=str(build/'crystal-cache'))
     rows = []
     modes = [('iyi','render'), ('iyi','builder'), ('ris','render'), ('ris','render_string'), ('ris','builder')]
-    if a.include_iyi_optimized:
-        modes += [('iyi','optimized-render'), ('iyi','optimized-builder')]
     if a.include_crystal:
         modes.append(('crystal', 'original'))
     for compiler, mode in modes:
@@ -101,18 +51,14 @@ def main():
             dependencies = sorted((library/'src').rglob('*.cr'))
         else:
             ext = '.iyi' if compiler == 'iyi' else '.ri'
-            optimized_iyi = mode.startswith('optimized-')
-            src = ROOT if optimized_iyi or compiler == 'ris' else IYI
-            source_ext = '.ri' if optimized_iyi or compiler == 'ris' else '.iyi'
+            src = ROOT if compiler == 'ris' else IYI
+            source_ext = '.ri' if compiler == 'ris' else '.iyi'
             lib = 'slim' if src == ROOT else 'slang'
             module_file = 'ris.mod' if src == ROOT else 'iyi.mod'
             for rel in [lib+ext, lib+'/process'+ext, module_file]:
                 dest=folder/rel; dest.parent.mkdir(exist_ok=True)
                 original = src/(rel.replace(ext, source_ext) if rel.endswith(ext) else rel)
-                content = original.read_text()
-                if optimized_iyi and rel == lib+ext:
-                    content = heap_only_runtime(content)
-                dest.write_text(content)
+                dest.write_text(original.read_text())
             dependencies = [folder/(lib+ext),folder/(lib+'/process'+ext)]
         api = lib.capitalize()
         for workload, template in TEMPLATES.items():
