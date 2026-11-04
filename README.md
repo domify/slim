@@ -40,7 +40,7 @@ end
 `Slim.render(filename, capacity = 256)` returns a `String` on the caller's
 tape. A def that ends with it builds the page in its caller's scope, and the
 page is freed when that scope ends: a `tape do … end` block, a def, a loop
-round, or the tape main and every fiber have. There is one renderer and one
+round, or the tape that main and every fiber have. There is one renderer and one
 tape buffer; Slim has no heap renderer. The compiler refuses returning or
 storing the page beyond the scope that owns it.
 
