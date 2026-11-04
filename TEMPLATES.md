@@ -10,38 +10,34 @@ The full syntax table is in the [README](README.md#syntax).
 ```ruby
 import github.com/domify/slim::{Slim}
 
-def page(title : String, items : Array(String)) : TapeString
+def page(title : String, items : Array(String)) : String
   Slim.render("views/page.slim")
 end
 
-Tape.scope do
+tape do
   html = page("Hello", ["one", "two"])
-  # Consume html's bytes before this scope ends.
+  # html lives until this block ends.
 end
 ```
 
-- `render(filename, capacity = 256)` returns a `TapeString` and requires the
-  caller's active `Tape.scope`.
-- `render_string(filename, capacity = 256)` returns an independent `String`.
-  It renders on an independent `local_tape`, copies before returning, and
-  immediately releases its temporary buffers for reuse.
-- `Tape.scope` shares an existing tape; `local_tape` always owns a separate
-  tape. A `render_string` template can read outer `TapeString` values; convert
-  other outer tape values to owned data before entering the local tape.
+- `render(filename, capacity = 256)` returns a `String` on the caller's
+  tape, freed when the caller's scope ends. A def that ends with it builds
+  the page in its caller's scope.
+- `render_string(filename, capacity = 256)` copies the page to
+  `Program.tape`, where it stays until the program ends: use it for a page
+  that outlives every scope, such as a cache entry.
 - `Slim.embed` accepts a `Slim::TapeBuffer` or another writer with `<<`.
   A tape buffer's `finish` borrows its bytes; do not append after finishing.
 - The template becomes ris code at compile time; diagnostics name the
   template's line. The path is relative to the calling `.ri` source file.
-- Keep borrowed return types explicit (`: TapeString`). Use `.to_s` inside
-  the scope when handing text to a retained destination requiring String.
+- Use `copy_to(owner)` inside the scope when a longer-lived owner keeps
+  the page.
 - Templates see the caller's local variables, arguments and accessible
   constants/functions.
-- For layouts, pass a rendered `TapeString` to another template within the
-  same scope, or use `render_string` if it must outlive the scope. `!=`
-  writes either result without escaping.
-- Escaped/raw output and ordinary attributes accept `TapeString` directly.
-  Classes retain their String/blank-filtering semantics. Helpers accepting
-  nested HTML still receive a `String`, built with a heap builder.
+- For layouts, pass a rendered page to another template within the same
+  scope, or use `render_string` if it must outlive the scope. `!=` writes
+  either result without escaping.
+- Helpers accepting nested HTML receive a `String` built on the tape.
 
 ## Output and escaping
 

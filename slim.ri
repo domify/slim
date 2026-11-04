@@ -18,10 +18,10 @@
 #         input type="checkbox" checked=selected
 #         p Hello, #{name}!         / text is HTML; #{} in it is escaped
 #
-# `render` returns Tape::String bytes owned by the caller's tape block.
-# `render_string` uses its own local_tape and copies a retained String.
+# `render` returns String bytes owned by the caller's tape block.
+# `render_string` copies a retained String to the program's tape.
 # `embed` accepts TapeBuffer or a user writer. Escaping and class joining
-# stream into the sink; integer output and Tape::String values need no temporary String.
+# stream into the sink; integer output and String values need no temporary String.
 #
 # As in Slim, the HTML has no whitespace between tags: `'` ends text with a
 # space, and `tag<` / `tag>` / `=<` / `=>` put one before / after.
@@ -45,13 +45,13 @@ import std/text
 
 pub struct Slim
   # Owned by the caller's tape block. `finish` borrows its bytes;
-  # `to_s` makes an independent String for a retained response body.
+  # `to_s` is the same view; copy_to(owner) keeps it longer.
   @[OnTape]
   pub struct TapeBuffer
-    @writer : Tape::String::Writer
+    @writer : String::Builder
 
     def initialize(capacity : Int32 = 256)
-      @writer = Tape::String::Writer.new(capacity)
+      @writer = String::Builder.new(capacity)
     end
 
     def <<(text : String) : TapeBuffer
@@ -61,20 +61,20 @@ pub struct Slim
 
     # Text already on the tape, as it is or escaped: the writer reads it
     # where it lies.
-    def write(text : Tape::String) : Nil
+    def write(text : String) : Nil
       @writer.append(text)
     end
 
-    def write_escaped(text : Tape::String) : Nil
+    def write_escaped(text : String) : Nil
       @writer.append_html_escaped(text)
     end
 
-    def finish : Tape::String
+    def finish : String
       @writer.finish
     end
 
     def to_s : String
-      finish.to_heap
+      finish
     end
   end
 
@@ -82,43 +82,52 @@ pub struct Slim
   # A tape buffer takes them where they lie; any other buffer, as a String.
   def self.write_bytes(buffer : B, text : String, start : Int32, count : Int32) : Nil forall B
     buffer << text[start, count] if count > 0
+    nil
   end
 
   def self.write_bytes(buffer : TapeBuffer, text : String, start : Int32, count : Int32) : Nil
-    buffer.write(text.as_tape[start, count]) if count > 0
+    buffer.write(text[start, count]) if count > 0
+    nil
   end
 
   def self.write_raw(buffer : B, value : T) : Nil forall B, T
     buffer << value.to_s
+    nil
   end
 
-  def self.write_raw(buffer : B, value : Tape::String) : Nil forall B
+  def self.write_raw(buffer : B, value : String) : Nil forall B
     write_tape(buffer, value, false)
+    nil
   end
 
   # A value on the tape into *buffer*, escaped or not: a tape buffer or
   # writer takes it where it lies; any other buffer, as a String.
-  def self.write_tape(buffer : TapeBuffer, value : Tape::String, escape : Bool) : Nil
+  def self.write_tape(buffer : TapeBuffer, value : String, escape : Bool) : Nil
     escape ? buffer.write_escaped(value) : buffer.write(value)
+    nil
   end
 
-  def self.write_tape(buffer : Tape::String::Writer, value : Tape::String, escape : Bool) : Nil
+  def self.write_tape(buffer : String::Builder, value : String, escape : Bool) : Nil
     escape ? buffer.append_html_escaped(value) : buffer.append(value)
+    nil
   end
 
-  def self.write_tape(buffer : B, value : Tape::String, escape : Bool) : Nil forall B
+  def self.write_tape(buffer : B, value : String, escape : Bool) : Nil forall B
     escape ? escape_text(buffer, value.to_s) : (buffer << value.to_s)
+    nil
   end
 
   def self.write_escaped(buffer : B, value : T) : Nil forall B, T
     escape_text(buffer, value.to_s)
+    nil
   end
 
-  def self.write_escaped(buffer : B, value : Tape::String) : Nil forall B
+  def self.write_escaped(buffer : B, value : String) : Nil forall B
     write_tape(buffer, value, true)
+    nil
   end
 
-  DIGITS = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}
+  DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
 
   def self.write_raw(buffer : B, value : Int8 | Int16 | Int32 | Int64) : Nil forall B
     number = value.to_i64
@@ -128,14 +137,17 @@ pub struct Slim
     else
       write_unsigned(buffer, number.to_u64)
     end
+    nil
   end
 
   def self.write_raw(buffer : B, value : UInt8 | UInt16 | UInt32 | UInt64) : Nil forall B
     write_unsigned(buffer, value.to_u64)
+    nil
   end
 
   def self.write_escaped(buffer : B, value : Int8 | Int16 | Int32 | Int64 | UInt8 | UInt16 | UInt32 | UInt64) : Nil forall B
     write_raw(buffer, value)
+    nil
   end
 
   def self.write_unsigned(buffer : B, value : UInt64) : Nil forall B
@@ -147,12 +159,27 @@ pub struct Slim
       buffer << DIGITS[((value // divisor) % 10_u64).to_i32]
       divisor //= 10_u64
     end
+    nil
+  end
+
+  # `buffer << text` as a call. After another call has taken *buffer*, a
+  # generic def writes through this: ris refuses that `<<` when the def
+  # comes from an exported module.
+  def self.append(buffer : B, text : String) : Nil forall B
+    buffer << text
+    nil
   end
 
   def self.escape_text(buffer : B, text : String) : Nil forall B
     start = 0
     i = 0
-    while i < text.bytesize
+    # The last round, past the end, writes what is left: `buffer` is read in
+    # a round, as a custom sink's growth may belong to one.
+    while i <= text.bytesize
+      if i == text.bytesize
+        write_bytes(buffer, text, start, i - start)
+        break
+      end
       replacement = case text.byte_at(i)
                     when 38_u8 then "&amp;"
                     when 60_u8 then "&lt;"
@@ -163,12 +190,12 @@ pub struct Slim
                     end
       unless replacement.empty?
         write_bytes(buffer, text, start, i - start)
-        buffer << replacement
+        append(buffer, replacement)
         start = i + 1
       end
       i += 1
     end
-    write_bytes(buffer, text, start, i - start)
+    nil
   end
 
   def self.escape(value : T) : String forall T
@@ -177,13 +204,9 @@ pub struct Slim
     while i < text.bytesize
       byte = text.byte_at(i)
       if byte == 38_u8 || byte == 60_u8 || byte == 62_u8 || byte == 34_u8 || byte == 39_u8
-        result = ""
-        tape do
-          buffer = TapeBuffer.new(text.bytesize)
-          write_escaped(buffer, text)
-          result = buffer.to_s
-        end
-        return result
+        buffer = TapeBuffer.new(text.bytesize)
+        write_escaped(buffer, text)
+        return buffer.finish
       end
       i += 1
     end
@@ -192,6 +215,7 @@ pub struct Slim
 
   def self.attribute(buffer : B, name : String, value : Bool) : Nil forall B
     buffer << " " << name if value
+    nil
   end
 
   def self.attribute(buffer : B, name : String, value : Nil) : Nil forall B
@@ -200,7 +224,8 @@ pub struct Slim
   def self.attribute(buffer : B, name : String, value : T) : Nil forall B, T
     buffer << " " << name << "=\""
     write_escaped(buffer, value)
-    buffer << "\""
+    append(buffer, "\"")
+    nil
   end
 
   # The class names of an element, its `.name`s, `class=` values and the
@@ -208,7 +233,8 @@ pub struct Slim
   def self.class_attribute(buffer : B, values : Array(String)) : Nil forall B
     written = false
     values.each { |value| written = class_part(buffer, value, written) }
-    buffer << "\"" if written
+    append(buffer, "\"") if written
+    nil
   end
 
   # Returns whether the class attribute has started; no intermediate array
@@ -226,6 +252,7 @@ pub struct Slim
     attributes.each do |name, value|
       attribute(buffer, name.to_s, value) unless name.to_s == "class"
     end
+    nil
   end
 
   # Splices the template at *filename* here; its code writes to *buffer*.
@@ -242,15 +269,10 @@ pub struct Slim
     end
   end
 
-  # A retained String, copied before an independent temporary tape ends.
-  # The caller's tape is restored; temporary buffers can be reused now.
+  # A retained String, copied to the program's tape.
   macro render_string(filename, capacity = 256)
     begin
-      %result = ""
-      ::local_tape do
-        %result = ::Slim::Slim.render({{filename}}, {{capacity}}).to_heap
-      end
-      %result
+      ::Slim::Slim.render({{filename}}, {{capacity}}).copy_to(Program.tape)
     end
   end
 end

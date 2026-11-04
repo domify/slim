@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compile identical Slim workloads, verify bytes, measure shuffled rounds."""
+import re
 import argparse, hashlib, json, os, platform, random, shutil, statistics, subprocess, time
 from pathlib import Path
 
@@ -27,24 +28,24 @@ html lang="et"
 
 def heap_only_runtime(source):
     """Same optimized heap implementation, without ris-only tape APIs."""
-    start = source.index("  # Owned by the caller's Tape.scope")
-    end = source.index('  # Keep the <<-only sink contract.', start)
+    start = source.index("  # Owned by the caller's tape block")
+    end = source.index('  # Keep the <<-only sink contract:', start)
     source = source[:start] + source[end:]
     for signature in [
-        '  def self.write_raw(buffer : B, value : TapeString)',
-        '  def self.write_escaped(buffer : B, value : TapeString)',
+        '  def self.write_bytes(buffer : TapeBuffer,',
+        '  def self.write_raw(buffer : B, value : String)',
+        '  def self.write_tape(buffer : TapeBuffer,',
+        '  def self.write_tape(buffer : String::Builder,',
+        '  def self.write_tape(buffer : B,',
+        '  def self.write_escaped(buffer : B, value : String)',
     ]:
         start = source.index(signature)
         end = source.index('\n  end', start) + len('\n  end')
         source = source[:start] + source[end:]
-    source = source.replace(' | TapeBuffer', '').replace('String | TapeString', 'String')
-    old_escape = """        result = ""
-        Tape.scope do
-          buffer = TapeBuffer.new(text.bytesize)
-          write_escaped(buffer, text)
-          result = buffer.to_s
-        end
-        return result"""
+    source = source.replace(' | TapeBuffer', '')
+    old_escape = """        buffer = TapeBuffer.new(text.bytesize)
+        write_escaped(buffer, text)
+        return buffer.finish"""
     new_escape = """        buffer = String::Builder.new(text.bytesize)
         write_escaped(buffer, text)
         return buffer.to_s"""
@@ -65,7 +66,7 @@ def heap_only_runtime(source):
   end
 """ + source[end:]
     code = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith('#'))
-    assert all(word not in code for word in ['TapeString', 'TapeBuffer', 'Tape.scope'])
+    assert not re.search(r'\bTapeBuffer\b|\btape\s+do\b', code)
     return source
 
 
@@ -80,6 +81,8 @@ def main():
     a = ap.parse_args()
     if a.iterations < 1 or a.rounds < 1:
         ap.error('iterations and rounds must be positive')
+    if a.include_iyi_optimized:
+        ap.error('--include-iyi-optimized: slim/process.ri uses ris memory rules iyi cannot build (see bench/README.md)')
     build = a.build_dir.resolve(); build.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, IYI_CACHE_DIR=str(build/'cache'), CRYSTAL_CACHE_DIR=str(build/'crystal-cache'))
     rows = []
@@ -102,7 +105,8 @@ def main():
             src = ROOT if optimized_iyi or compiler == 'ris' else IYI
             source_ext = '.ri' if optimized_iyi or compiler == 'ris' else '.iyi'
             lib = 'slim' if src == ROOT else 'slang'
-            for rel in [lib+ext, lib+'/process'+ext, 'iyi.mod']:
+            module_file = 'ris.mod' if src == ROOT else 'iyi.mod'
+            for rel in [lib+ext, lib+'/process'+ext, module_file]:
                 dest=folder/rel; dest.parent.mkdir(exist_ok=True)
                 original = src/(rel.replace(ext, source_ext) if rel.endswith(ext) else rel)
                 content = original.read_text()
@@ -119,19 +123,24 @@ def main():
             elif mode == 'render_string':
                 body = 'html = '+api+'.render_string("'+workload+'.'+lib+'")\n    ptr = html.to_unsafe\n    size = html.bytesize'
             tape_scope = compiler == 'ris' and mode == 'render'
+            if compiler == 'ris':
+                body = body.replace('    ptr = html.to_unsafe\n', '')
             consume = '''\n    bytes += size.to_i64
     k = 0
     while k < size
       checksum = (checksum ^ ptr[k].to_u64) &* 1099511628211_u64
       k += 1
     end'''
+            if compiler == 'ris':
+                byte = 'html[k]' if tape_scope else 'html.byte_at(k)'
+                consume = consume.replace('ptr[k]', byte)
             code = ('require "slang"\n' if compiler == 'crystal' else 'module benchmark\nimport '+lib+'::{'+api+'}\n')+'''title = "Tere <maailm> & café"
 items = ["one", "two & three", "<four>", "viis", "kuus", "seitse", "kaheksa", "üheksa"]
 css = "active & selected"
 checksum = 14695981039346656037_u64
 bytes = 0_i64
 i = 0
-while i < '''+str(a.iterations)+'''\n'''+('  Tape.scope do\n' if tape_scope else '')+'    '+body+consume+('\n  end' if tape_scope else '')+'''
+while i < '''+str(a.iterations)+'''\n'''+('  tape do\n' if tape_scope else '')+'    '+body+consume+('\n  end' if tape_scope else '')+'''
   i += 1
 end
 puts "#{bytes} #{checksum}"

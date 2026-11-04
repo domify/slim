@@ -23,17 +23,20 @@ itself.
 
 This runs the original fixtures through default tape output and retained
 String output (including one-byte tape buffer growth), sink/escaping/numeric/splat regression checks, an exported
-module build and consumer, compiler refusals for escaping tape results, and the missing-scope diagnostic.
+module build and consumer, and compiler refusals for escaping tape results.
 Exported `def`s must be fully typed; use `forall` for generic parameters.
 `bench/run.py` compares the unchanged iyi source with this ris port. Compile
 all benchmark variants before starting sequential, shuffled measurements.
 
 ## Rules
 
-- `render` is the TapeString API; `render_string` copies the same tape output
-  into an independent String using `to_s`. Keep borrowed return types
-  explicit; retained destinations accept String. Do not add a separate heap
-  renderer or tape/heap aliases.
+- `render` returns a String on the caller's tape; `render_string` copies
+  the same output to `Program.tape` with `copy_to`. Do not add a separate
+  heap renderer or tape/heap aliases.
+- In a generic runtime def, write through `append(buffer, text)`, not
+  `buffer << text`, after another call has taken `buffer`: ris refuses
+  that `<<` when the def comes from an exported module (check.sh's
+  `--use-iyimod` builds).
 
 - A change of behaviour gets a template under `spec/`, a case in
   `slim_test.ri`, and a line in the README's "Differences from Crystal

@@ -34,14 +34,14 @@ class Counter
   end
 
   def name : String
-    @events += "class"
+    @events << "class"
     "middle"
   end
 
   def attrs : Hash(String, String)
     @calls += 1
-    @events += "splat"
-    {"class" => "last & more", "title" => "x<y"}
+    @events << "splat"
+    {"class" => "last & more", "title" => "x<y"}.copy_to(Program.tape)
   end
 end
 
@@ -80,10 +80,10 @@ def tape_page(expected : String) : Nil
     classes = "é & \"test\""
     number = -9223372036854775807_i64 - 1_i64
     # Both escaped and raw tape model values must render without to_s first.
-    text = Tape::String.build(1) { |writer| writer.append("<&>\"' café Привет") }
-    raw = Tape::String.build(1) { |writer| writer.append("<b>raw</b>") }
+    text = String.build(1) { |writer| writer.append("<&>\"' café Привет") }
+    raw = String.build(1) { |writer| writer.append("<b>raw</b>") }
     page = Slim.render("spec/streaming.slim", 0)
-    copy = page.to_heap
+    copy = page.copy_to(Program.tape)
     check(copy, expected)
   end
   check(copy, expected)
@@ -98,7 +98,7 @@ check(COUNTER.calls.to_s, "1")
 check(COUNTER.events, "classsplat")
 tape do
   COUNTER.reset
-  check(Slim.render("spec/splat-once.slim").to_heap, "<span class=\"first middle last &amp; more\" title=\"x&lt;y\"></span>")
+  check(Slim.render("spec/splat-once.slim"), "<span class=\"first middle last &amp; more\" title=\"x&lt;y\"></span>")
   check(COUNTER.calls.to_s, "1")
   check(COUNTER.events, "classsplat")
 end
@@ -123,22 +123,21 @@ check(Slim.escape(""), "")
 # render_string opens a scope, returns owned bytes, and leaves no active
 # tape behind. Inside a caller scope it must not release that caller's data.
 check(Slim.render_string("spec/tape-first.slim"), "<p>true</p>")
-raise "render left a tape active" unless IyiRegion.tape == 0_u64
 retained = ""
 tape do
-  sentinel = Tape::String.build { |writer| writer.append("still alive") }
+  sentinel = String.build { |writer| writer.append("still alive") }
   retained = Slim.render_string("spec/tape-first.slim")
-  check(sentinel.to_heap, "still alive")
-  check(Slim.render("spec/tape-first.slim").to_heap, retained)
+  check(sentinel, "still alive")
+  check(Slim.render("spec/tape-first.slim"), retained)
 end
 tape do
   overwrite = Slim::TapeBuffer.new
   overwrite << "overwrite released storage"
+  nil
 end
 check(retained, "<p>true</p>")
-raise "nested render left a tape active" unless IyiRegion.tape == 0_u64
 puts "PASS: render uses tape, render_string copies retained output and preserves outer scopes"
 
 tape do
-  check(Slim.render("spec/tape-first.slim").to_heap, "<p>true</p>")
+  check(Slim.render("spec/tape-first.slim"), "<p>true</p>")
 end

@@ -6,7 +6,7 @@ python3 ~/contribute/ris/slim/bench/run.py
 
 Current ris API:
 
-- `render` returns TapeString and is measured in one Tape.scope per page.
+- `render` returns a String and is measured in one tape block per page.
 - `render_string` renders to tape and copies to an independent String.
 - `builder` is an explicit consumer-supplied String.build sink via embed.
 
@@ -22,6 +22,9 @@ python3 ~/contribute/ris/slim/bench/run.py --include-iyi-optimized \
 
 That control removes tape-specific types and overloads from benchmark
 copies and writes directly to String::Builder. It is not production code.
+It does not build since the move to ris's memory rules: `slim/process.ri`
+now uses `@[OnTape]` and `copy_to`, which iyi lacks, so `run.py` refuses
+the flag until the control gets an iyi copy of the processor.
 The generated control also passes all 53 original iyi HTML fixtures.
 Neither control edits the original iyis/slang module.
 
@@ -133,8 +136,8 @@ old row names as current API behavior. New runs are needed for new timings.
 
 Run ../check.sh here for default tape and retained String fixture suites,
 custom sinks, UTF-8/entities, integer boundaries, splat single evaluation,
-exported module consumers, missing-scope diagnostics and lifetime refusals.
-The lexer/parser remains compile-time heap work. Interpolations, class
-String conversions, custom to_s methods and nested helper HTML may still
-allocate on the heap. Nested Tape.scope blocks share the outer lifetime;
-repeated render_string calls retain temporary buffers until that scope ends.
+exported module consumers and lifetime refusals.
+The lexer/parser runs at compile time. Interpolations, class String
+conversions, custom to_s methods and nested helper HTML build a String on
+the tape first. Nested tape blocks share the outer lifetime;
+each render_string call keeps its copy on Program.tape until the program ends.

@@ -27,64 +27,50 @@ require github.com/domify/slim v0.3.0
 ```ruby
 import github.com/domify/slim::{Slim}
 
-def page(name : String, items : Array(String)) : TapeString
+def page(name : String, items : Array(String)) : String
   Slim.render("views/page.slim")
 end
 
-Tape.scope do
+tape do
   body = page("Mari", ["one", "two"])
-  # Consume body.to_unsafe / body.bytesize synchronously in this scope.
+  # body lives until this block ends.
 end
 ```
 
-`Slim.render(filename, capacity = 256)` returns a `TapeString` owned by the
-caller's active `Tape.scope`. There is one internal renderer and one tape
-buffer; Slim has no heap-buffer renderer. Without a scope, tape allocation
-terminates with a diagnostic. The compiler rejects returning or storing the
-tape result beyond its owning scope. Raw pointers remain the caller's
-responsibility.
+`Slim.render(filename, capacity = 256)` returns a `String` on the caller's
+tape. A def that ends with it builds the page in its caller's scope, and the
+page is freed when that scope ends: a `tape do … end` block, a def, a loop
+round, or the tape main and every fiber have. There is one renderer and one
+tape buffer; Slim has no heap renderer. The compiler refuses returning or
+storing the page beyond the scope that owns it.
 
-For an ordinary retained `String`, use the explicit conversion API:
+For a page that must outlive every scope, such as a cache entry, use
+`render_string`:
 
 ```ruby
-def retained_page(name : String, items : Array(String)) : String
+def kept_page(name : String, items : Array(String)) : String
   Slim.render_string("views/page.slim")
 end
 ```
 
-Inside an existing scope, `Slim.render("views/page.slim").to_s` makes the
-same retained copy directly. `render_string` is the convenience spelling
-that manages an independent temporary tape.
+`render_string(filename, capacity = 256)` renders the same way and copies
+the page to `Program.tape` with `copy_to`; that copy stays until the
+program ends. `Slim.render("views/page.slim").copy_to(owner)` keeps a page
+for another owner.
 
-`render_string(filename, capacity = 256)` uses the same tape renderer and
-copies its output before returning. It always uses `local_tape`, independently
-of any caller's `Tape.scope`, and releases its temporary buffers immediately.
-The runtime can reuse that memory on the next call. Outer `TapeString` values
-may be read by the template. Convert other outer tape values to owned data
-before calling `render_string`; the compiler refuses access to them inside
-`local_tape` to prevent references to temporary storage escaping.
-
-`Slim.embed(filename, io)` writes directly to a supplied writer implementing
-`<<`. This includes `Slim::TapeBuffer.new(capacity)` in a tape scope and an
-explicitly supplied `String::Builder`. A tape buffer's `finish` returns a
-borrowed `TapeString`; `to_s` makes a retained String copy. Do not append or
-grow that buffer after taking a view of its bytes.
+`Slim.embed(filename, io)` writes into a writer with `<<`:
+`Slim::TapeBuffer.new(capacity)`, a `String::Builder` or a sink of your
+own. A tape buffer's `finish` (and `to_s`) is a view of its bytes; do not
+append to the buffer after taking it.
 
 Paths are relative to the source file calling the macro, or used as written
 when absolute. Templates see the calling method's local variables.
 
-A method returning borrowed HTML declares `: TapeString`; a retained
-String declares `: String`. Calling `.to_s` on TapeString copies its bytes
-into an independent String. Caches and other retained destinations accept
-String, so this boundary is checked by the compiler. Domain methods keep
-domain names, without tape/heap prefixes on every call.
-
-Rendering now streams escaped bytes and class names into the sink instead
-of collecting fragments, escaped byte arrays or joined class strings.
-Escaped and raw `TapeString` values and 8–64-bit integer output avoid
-intermediate heap strings. Interpolated expressions forming a String,
-non-integer `to_s`, and HTML blocks passed to helpers retain their String
-semantics and may allocate on the heap.
+Rendering streams escaped bytes and class names into the sink instead of
+collecting fragments, escaped byte arrays or joined class strings. String
+values and 8–64-bit integers are written without a temporary String.
+Interpolations, non-integer `to_s` and HTML blocks passed to helpers build
+a String on the tape first.
 
 [TEMPLATES.md](TEMPLATES.md) is a short guide to writing templates, for
 agents and people who know Slim; [AGENTS.md](AGENTS.md) is for working on
@@ -167,11 +153,9 @@ after a tag or a quoted value, `p= name` and `a href="/"= name` need none.
 - `ris:` opens a code block; `iyi:` and `crystal:` remain compatible aliases.
 - `begin`/`rescue` lines are parsed, but ris has no exceptions, so they do not
   compile. Kilt and Kemal's `content_for` are not supported.
-- `render` returns `TapeString` in a caller-owned `Tape.scope`. Use
-  `render_string` for an independent `String`. Both render through tape;
-  `render_tape`, `render_heap` and the former `Buffer` class are removed.
-- `render_string` always uses an independent `local_tape` and releases its
-  temporary buffers before returning, including inside a caller's scope.
+- `render` returns a `String` on the caller's tape; `render_string` copies
+  it to `Program.tape`. Both render through one tape buffer; `render_tape`,
+  `render_heap` and the former `Buffer` class are removed.
 - Splat expressions are evaluated once per element, after explicit class
   expressions and before ordinary attributes.
 - Fixed bugs of the original:

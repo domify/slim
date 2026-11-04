@@ -1,7 +1,7 @@
 module refused_return
 import slim::{Slim}
 
-def invalid : Tape::String
+def invalid : String
   tape do
     return Slim.render("../../spec/text-inline.slim")
   end

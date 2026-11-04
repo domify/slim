@@ -36,12 +36,4 @@ if ! rg -q 'is a variable of the code around this tape block' "$scratch/outer.lo
   cat "$scratch/outer.log"
   exit 1
 fi
-if "$RIS" run test/no_scope.ri > "$scratch/no-scope.log" 2>&1; then
-  echo 'FAIL: default render allocated outside a tape block'
-  exit 1
-fi
-if ! rg -q 'a tape value made outside a tape block' "$scratch/no-scope.log"; then
-  cat "$scratch/no-scope.log"
-  exit 1
-fi
 echo 'PASS: default tape, retained String, exported module and tape lifetime checks'

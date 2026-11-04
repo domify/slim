@@ -13,13 +13,7 @@ macro checked_render(filename)
   {% if flag?(:slim_string) %}
     ::Slim::Slim.render_string({{filename}})
   {% else %}
-    begin
-      %actual = ""
-      tape do
-        %actual = ::Slim::Slim.render({{filename}}, 1).to_heap
-      end
-      %actual
-    end
+    ::Slim::Slim.render({{filename}}, 1)
   {% end %}
 end
 
@@ -31,11 +25,11 @@ end
 
 def form_for(&)
   form = Form.new
-  String.build do |io|
-    io << "<form>"
-    io << yield form
-    io << "</form>"
-  end
+  io = ""
+  io << "<form>"
+  io << yield form
+  io << "</form>"
+  io
 end
 
 def p(value)
@@ -57,14 +51,12 @@ end
 def independent_render : String
   result = ""
   tape do
-    text = Tape::String.build(1) { |writer| writer.append("<&>") }
-    raw = Tape::String.build(1) { |writer| writer.append("<b>raw</b>") }
-    outer = IyiRegion.tape
-    cursor = IyiHeap.read64(outer)
+    text = String.build(1) { |writer| writer.append("<&>") }
+    raw = String.build(1) { |writer| writer.append("<b>raw</b>") }
+    outer = RisRegion.tape
     20.times do
       result = Slim.render_string("spec/local-tape.slim", 1)
-      raise "render_string changed caller's tape" unless IyiRegion.tape == outer
-      raise "render_string retained temporary buffers" unless IyiHeap.read64(outer) == cursor
+      raise "render_string changed caller's tape" unless RisRegion.tape == outer
       raise "render_string damaged outer text" unless text == "<&>"
     end
   end

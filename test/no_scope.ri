@@ -1,3 +1,0 @@
-module no_scope
-import slim::{Slim}
-Slim.render("../spec/text-inline.slim")
