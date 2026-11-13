@@ -73,6 +73,7 @@ pub class Token
   def id=(text : String?) : Nil
     @id = text ? text.copy_to(Program.tape) : nil
   end
+
   # Space-free names joined by "\0", so a token holds no growing field.
   @classes : String
 
