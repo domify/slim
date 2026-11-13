@@ -175,8 +175,10 @@ after a tag or a quoted value, `p= name` and `a href="/"= name` need none.
 ./check.sh
 ```
 
-`slim_test.ri` holds the tests of the Crystal shard's `spec/slang_spec.cr`,
-with their templates under `spec/`, and the port's own additions. The module
+[SPEC.md](SPEC.md) lists what Slim promises. The `spec N.M` blocks at the
+end of `slim.ri` prove it: the tests of the Crystal shard's
+`spec/slang_spec.cr`, with their templates under `spec/`, and the port's
+own additions. The module
 is `slim.ri` (what rendered code needs at run time, and the macros) and
 `slim/process.ri` (the lexer, parser and code generation the macros run at
 compile time).

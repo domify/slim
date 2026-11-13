@@ -228,15 +228,6 @@ pub struct Slim
     nil
   end
 
-  # The class names of an element, its `.name`s, `class=` values and the
-  # `class` of a splat, without the blank ones.
-  def self.class_attribute(buffer : B, values : Array(String)) : Nil forall B
-    written = false
-    values.each { |value| written = class_part(buffer, value, written) }
-    append(buffer, "\"") if written
-    nil
-  end
-
   # Returns whether the class attribute has started; no intermediate array
   # or joined string, and the expression producing each value runs once.
   def self.class_part(buffer : B, value : T, written : Bool) : Bool forall B, T
@@ -290,4 +281,686 @@ end
 
 pub macro render_string(filename, capacity = 256)
   ::Slim::Slim.render_string({{filename}}, {{capacity}})
+end
+
+spec 1.1  # `Slim.render(filename, capacity = 256)` renders a template into a…
+  # a zero-capacity buffer grows; the page copies out of its tape
+  expected = "<div><p title=\"&lt;&amp;&gt;&quot;&#39; café Привет\">&lt;&amp;&gt;&quot;&#39; café Привет</p><p><b>raw</b></p><span></span><span class=\"first é &amp; &quot;test&quot;\"></span><span>-9223372036854775808</span></div>"
+  copy = ""
+  copied_in_scope = false
+  tape do
+    blank = "　 \t"
+    classes = "é & \"test\""
+    number = -9223372036854775807_i64 - 1_i64
+    # Both escaped and raw tape values render without to_s first.
+    text = String.build(1) { |writer| writer.append("<&>\"' café Привет") }
+    raw = String.build(1) { |writer| writer.append("<b>raw</b>") }
+    page = Slim.render("spec/streaming.slim", 0)
+    copy = page.copy_to(Program.tape)
+    copied_in_scope = copy == expected
+  end
+  copied_in_scope
+  copy == expected
+end
+
+# The fixture blocks below are the Crystal shard's spec/slang_spec.cr
+# (toddsundsted/slang 2.0.3), with its templates under spec/, then the
+# port's own. `Process.pid` is a local `pid` there. Left out: begin/rescue,
+# as ris has no exceptions, and Kemal's content_for.
+import slim/spec::*
+
+spec 1.1  # `Slim.render(filename, capacity = 256)` renders a template into a…
+  # the page is on the active tape block
+  rendered_in_tape = false
+  tape do
+    rendered_in_tape = Slim.render("spec/tape-first.slim") == "<p>true</p>"
+  end
+  rendered_in_tape
+end
+
+spec 1.2  # `Slim.render_string(filename, capacity = 256)` renders the same…
+  # retained rendering leaves the caller's tape and its text alone
+  result = ""
+  same_tape = true
+  text_kept = true
+  tape do
+    text = String.build(1) { |writer| writer.append("<&>") }
+    raw = String.build(1) { |writer| writer.append("<b>raw</b>") }
+    outer = RisRegion.tape
+    20.times do
+      result = Slim.render_string("spec/local-tape.slim", 1)
+      same_tape = false unless RisRegion.tape == outer
+      text_kept = false unless text == "<&>"
+    end
+  end
+  same_tape
+  text_kept
+  result == "<div><p>&lt;&amp;&gt;</p><p><b>raw</b></p></div>"
+end
+
+spec 1.2  # `Slim.render_string(filename, capacity = 256)` renders the same…
+  # the streaming page, retained
+  text = "<&>\"' café Привет"
+  raw = "<b>raw</b>"
+  blank = "　 \t"
+  classes = "é & \"test\""
+  number = -9223372036854775807_i64 - 1_i64
+  Slim.render_string("spec/streaming.slim") == "<div><p title=\"&lt;&amp;&gt;&quot;&#39; café Привет\">&lt;&amp;&gt;&quot;&#39; café Привет</p><p><b>raw</b></p><span></span><span class=\"first é &amp; &quot;test&quot;\"></span><span>-9223372036854775808</span></div>"
+end
+
+spec 1.2  # `Slim.render_string(filename, capacity = 256)` renders the same…
+  # the copy outlives the scope that rendered it
+  Slim.render_string("spec/tape-first.slim") == "<p>true</p>"
+  retained = ""
+  sentinel_kept = false
+  same_as_render = false
+  tape do
+    sentinel = String.build { |writer| writer.append("still alive") }
+    retained = Slim.render_string("spec/tape-first.slim")
+    sentinel_kept = sentinel == "still alive"
+    same_as_render = Slim.render("spec/tape-first.slim") == retained
+  end
+  tape do
+    overwrite = Slim::TapeBuffer.new
+    overwrite << "overwrite released storage"
+    nil
+  end
+  sentinel_kept
+  same_as_render
+  retained == "<p>true</p>"
+end
+
+spec 1.3  # `Slim.embed(filename, io)` writes the page into *io*: a…
+  # a writer with only <<, a String::Builder and a tape buffer
+  text = "<&>\"' café Привет"
+  raw = "<b>raw</b>"
+  blank = "　 \t"
+  classes = "é & \"test\""
+  number = -9223372036854775807_i64 - 1_i64
+  expected = "<div><p title=\"&lt;&amp;&gt;&quot;&#39; café Привет\">&lt;&amp;&gt;&quot;&#39; café Привет</p><p><b>raw</b></p><span></span><span class=\"first é &amp; &quot;test&quot;\"></span><span>-9223372036854775808</span></div>"
+  sink = Sink.new
+  Slim.embed("spec/streaming.slim", sink)
+  sink.to_s == expected
+  builder = String::Builder.new
+  Slim.embed("spec/streaming.slim", builder)
+  builder.to_s == expected
+  buffer = Slim::TapeBuffer.new(1)
+  Slim.embed("spec/streaming.slim", buffer)
+  buffer.finish == expected
+end
+
+spec 1.4  # `render`, `render_string` and `embed` are also macros at the…
+  # a program file without a module line
+  tmp.file("main.ri", "import slim::{Slim}\nname = \"<x>\"\nputs Slim.render(\"#{__DIR__}/spec/output-no-space.slim\")\n")
+  out = ris_in(__DIR__, tmp.path, "ris run main.ri")
+  out.includes?("<p>&lt;x&gt;</p>")
+  out.ends_with?("exit 0\n")
+end
+
+spec 1.5  # A template's path is relative to the source file that calls the…
+  # relative to the calling file, not the working directory
+  files = {"app/main.ri" => "module m\nimport slim::{Slim}\nputs Slim.render(\"views/page.slim\")\nputs Slim.render(\"#{__DIR__}/spec/text-inline.slim\")\n", "app/views/page.slim" => "p relative\n"}
+  files.each { |name, text| tmp.file(name, text) }
+  out = ris_in(__DIR__, tmp.path, "ris run app/main.ri")
+  out == "<p>relative</p>\n<ah>\nexit 0\n"
+end
+
+spec 1.6  # A template sees the calling method's local variables and arguments,…
+  # locals, arguments and reachable functions
+  klass = "my-class"
+  Slim.render("spec/attr-dynamic-class.slim") == "<span class=\"my-class\">Foo</span>"
+  Slim.render("spec/form-helper.slim").starts_with?("<form><input")
+end
+
+spec 1.7  # The compiler refuses a `render` result that leaves the tape scope…
+  # returned out of its tape block
+  source = "module m\nimport slim::{Slim}\n\ndef invalid : String\n  tape do\n    return Slim.render(\"#{__DIR__}/spec/text-inline.slim\")\n  end\n  raise \"unreachable\"\nend\n\ninvalid\n"
+  tmp.file("main.ri", source)
+  out = ris_in(__DIR__, tmp.path, "ris check main.ri")
+  out.includes?("cannot return a tape value out of")
+  out.ends_with?("exit 1\n")
+end
+
+spec 1.7  # The compiler refuses a `render` result that leaves the tape scope…
+  # assigned to a variable outside its tape block
+  source = "module m\nimport slim::{Slim}\nkept = nil\ntape do\n  kept = Slim.render(\"#{__DIR__}/spec/text-inline.slim\")\nend\nputs kept\n"
+  tmp.file("main.ri", source)
+  out = ris_in(__DIR__, tmp.path, "ris check main.ri")
+  out.includes?("is a variable of the code around this tape block")
+  out.ends_with?("exit 1\n")
+end
+
+spec 1.8  # A program built against slim as an exported module…
+  # an exported module renders the streaming page and its splat once
+  consumer = "module consumer\nimport slim::{Slim}\n\ndef first_class : String\n  \"middle\"\nend\n\ndef next_attrs : Hash(String, String)\n  {\"class\" => \"last & more\", \"title\" => \"x<y\"}.copy_to(Program.tape)\nend\n\npub def page : String\n  text = \"<&>\\\"' café Привет\"\n  raw = \"<b>raw</b>\"\n  blank = \"　 \\t\"\n  classes = \"é & \\\"test\\\"\"\n  number = -9223372036854775807_i64 - 1_i64\n  Slim.render_string(\"#{__DIR__}/spec/streaming.slim\", 1)\nend\n\npub def splat : String\n  Slim.render_string(\"#{__DIR__}/spec/splat-once.slim\", 1)\nend\n"
+  producer = "module producer\nimport consumer::{page, splat}\nputs page\nputs splat\n"
+  user = "import consumer::{page, splat}\nputs page\nputs splat\n"
+  tmp.file("consumer.ri", consumer)
+  tmp.file("producer.ri", producer)
+  tmp.file("user.ri", user)
+  out = ris_in(__DIR__, tmp.path, "ris build producer.ri --emit-iyimod modules -o producer && ris build user.ri --use-iyimod modules -o user && ./user")
+  out.includes?("<span>-9223372036854775808</span></div>\n")
+  out.includes?("<span class=\"first middle last &amp; more\" title=\"x&lt;y\"></span>\n")
+  out.ends_with?("exit 0\n")
+end
+
+spec 1.9  # A template becomes code at compile time: a template that does not…
+  # a template that does not parse
+  files = {"main.ri" => "module m\nimport slim::{Slim}\nputs Slim.render(\"bad.slim\")\n", "bad.slim" => "p ok\ndiv\n  %%%\n"}
+  files.each { |name, text| tmp.file(name, text) }
+  out = ris_in(__DIR__, tmp.path, "ris check main.ri")
+  out.includes?("slim: unexpected char '%' at line 3")
+  out.ends_with?("exit 1\n")
+end
+
+spec 1.10  # A compile error in a template's code names the template's line.
+  # a type error in a template's code
+  files = {"main.ri" => "module m\nimport slim::{Slim}\nputs Slim.render(\"bad.slim\")\n", "bad.slim" => "p ok\ndiv\n  p= no_such_name\n"}
+  files.each { |name, text| tmp.file(name, text) }
+  out = ris_in(__DIR__, tmp.path, "ris check main.ri")
+  out.includes?("bad.slim:3")
+  out.ends_with?("exit 1\n")
+end
+
+spec 2.1  # `= expr` and `tag= expr` write the value escaped: `&`, `<`, `>`,…
+  # output
+  expected = "<div>hello</div>"
+  Slim.render("spec/output.slim", 1) == expected
+  Slim.render_string("spec/output.slim") == expected
+end
+
+spec 2.1  # `= expr` and `tag= expr` write the value escaped: `&`, `<`, `>`,…
+  # escaped output with =
+  expected = "<div>&lt;ah&gt;</div>"
+  Slim.render("spec/output-escape.slim", 1) == expected
+  Slim.render_string("spec/output-escape.slim") == expected
+end
+
+spec 2.1  # `= expr` and `tag= expr` write the value escaped: `&`, `<`, `>`,…
+  # double quotes
+  expected = "<div><span>\"hello\"</span><span>\"hello\" world</span><span>\"hello\" \"world\"</span><span>\"hello world\"</span><span>\"hello world\"</span><span>\"hello world\"</span><span>&quot;hello world&quot;</span><span>&quot;hello world&quot;</span><span>&quot;hello world&quot;</span></div>"
+  Slim.render("spec/double-quotes.slim", 1) == expected
+  Slim.render_string("spec/double-quotes.slim") == expected
+end
+
+spec 2.2  # `!= expr` and `tag!= expr` write the value as it is; `==` stops the…
+  # raw output with !=
+  expected = "<div><ah></div>"
+  Slim.render("spec/output-raw.slim", 1) == expected
+  Slim.render_string("spec/output-raw.slim") == expected
+end
+
+spec 2.3  # Text, after a tag, after `|` or nested in a tag, is HTML written as…
+  # a backslash in text is kept
+  expected = "<span>my\\-5</span>"
+  prefix = "my"
+  Slim.render("spec/edge-control-escaped.slim", 1) == expected
+  prefix = "my"
+  Slim.render_string("spec/edge-control-escaped.slim") == expected
+end
+
+spec 2.3  # Text, after a tag, after `|` or nested in a tag, is HTML written as…
+  # a backslash before = is kept
+  expected = "<code>x\\=5</code>"
+  var = "x"
+  Slim.render("spec/edge-output-escaped.slim", 1) == expected
+  var = "x"
+  Slim.render_string("spec/edge-output-escaped.slim") == expected
+end
+
+spec 2.3  # Text, after a tag, after `|` or nested in a tag, is HTML written as…
+  # inline HTML
+  expected = "<div><ah></div>"
+  Slim.render("spec/html-inline.slim", 1) == expected
+  Slim.render_string("spec/html-inline.slim") == expected
+end
+
+spec 2.3  # Text, after a tag, after `|` or nested in a tag, is HTML written as…
+  # nested HTML
+  expected = "<div><ah></div>"
+  Slim.render("spec/html-nested.slim", 1) == expected
+  Slim.render_string("spec/html-nested.slim") == expected
+end
+
+spec 2.3  # Text, after a tag, after `|` or nested in a tag, is HTML written as…
+  # inline text
+  expected = "<ah>"
+  Slim.render("spec/text-inline.slim", 1) == expected
+  Slim.render_string("spec/text-inline.slim") == expected
+end
+
+spec 2.3  # Text, after a tag, after `|` or nested in a tag, is HTML written as…
+  # nested text
+  expected = "<ah>"
+  Slim.render("spec/text-nested.slim", 1) == expected
+  Slim.render_string("spec/text-nested.slim") == expected
+end
+
+spec 2.3  # Text, after a tag, after `|` or nested in a tag, is HTML written as…
+  # quotes in text
+  expected = "<div>\"ah\"</div>"
+  Slim.render("spec/text-quotes.slim", 1) == expected
+  Slim.render_string("spec/text-quotes.slim") == expected
+end
+
+spec 2.3  # Text, after a tag, after `|` or nested in a tag, is HTML written as…
+  # backslashes as Slim keeps them
+  expected = "<p>a\\b \\n c</p><p>\#{x} and X</p>path C:\\dir\\file"
+  x = "X"
+  Slim.render("spec/backslash.slim", 1) == expected
+  x = "X"
+  Slim.render_string("spec/backslash.slim") == expected
+end
+
+spec 2.4  # No whitespace is written between tags: `'` text ends with a space,…
+  # leading and trailing whitespace
+  expected = "<div><span>1</span> <span>2</span> <span>3</span></div>"
+  Slim.render("spec/whitespace.slim", 1) == expected
+  Slim.render_string("spec/whitespace.slim") == expected
+end
+
+spec 2.4  # No whitespace is written between tags: `'` text ends with a space,…
+  # =< and => whitespace
+  expected = "<p>x yz </p>"
+  Slim.render("spec/output-whitespace.slim", 1) == expected
+  Slim.render_string("spec/output-whitespace.slim") == expected
+end
+
+spec 2.5  # Output follows a tag or its attributes only, with or without a…
+  # a dash after interpolation is text
+  expected = "<span>my-5</span>"
+  prefix = "my"
+  Slim.render("spec/edge-control.slim", 1) == expected
+  prefix = "my"
+  Slim.render_string("spec/edge-control.slim") == expected
+end
+
+spec 2.5  # Output follows a tag or its attributes only, with or without a…
+  # = after interpolation is text
+  expected = "<code>x=5</code>"
+  var = "x"
+  Slim.render("spec/edge-output.slim", 1) == expected
+  var = "x"
+  Slim.render_string("spec/edge-output.slim") == expected
+end
+
+spec 2.5  # Output follows a tag or its attributes only, with or without a…
+  # a dash after a tag is text
+  expected = "<table><tr><td>-</td><td>- 3</td></tr></table><li>- Coming soon</li>"
+  Slim.render("spec/inline-dash.slim", 1) == expected
+  Slim.render_string("spec/inline-dash.slim") == expected
+end
+
+spec 2.5  # Output follows a tag or its attributes only, with or without a…
+  # output without a space before =
+  expected = "<p>&lt;b&gt;</p><p><b></p><p id=\"x\" class=\"lead\">&lt;b&gt;</p><a href=\"/x\">&lt;b&gt;</a><b>&lt;b&gt;</b> "
+  name = "<b>"
+  Slim.render("spec/output-no-space.slim", 1) == expected
+  name = "<b>"
+  Slim.render_string("spec/output-no-space.slim") == expected
+end
+
+spec 2.6  # Text continues on the lines indented under it, keeping their line…
+  # multiline text indentation
+  expected = "<a><b>A\nB\n  C</b></a>"
+  Slim.render("spec/nest-multiline.slim", 1) == expected
+  Slim.render_string("spec/nest-multiline.slim") == expected
+end
+
+spec 2.6  # Text continues on the lines indented under it, keeping their line…
+  # multiline verbatim text
+  expected = "Line one.\nLine two.\n  <img>Line three.\nLine four.\n  <br> <div></div>"
+  Slim.render("spec/multiline.slim", 1) == expected
+  Slim.render_string("spec/multiline.slim") == expected
+end
+
+spec 2.9  # `= call do |x|` passes the nested HTML to the call as the block's…
+  # blocks
+  expected = "<p>1</p><p>2</p><p>3</p><div><p>1</p><p>2</p><p>3</p></div>"
+  Slim.render("spec/blocks.slim", 1) == expected
+  Slim.render_string("spec/blocks.slim") == expected
+end
+
+spec 2.9  # `= call do |x|` passes the nested HTML to the call as the block's…
+  # output with a block
+  expected = "<form><input type=\"text\" name=\"hello\" \\><input type=\"submit\"></form><div><form><input type=\"text\" name=\"hello\" \\><input type=\"submit\"></form></div><div><form><input type=\"text\" name=\"hello\" \\><input type=\"submit\"></form></div>"
+  Slim.render("spec/form-helper.slim", 1) == expected
+  Slim.render_string("spec/form-helper.slim") == expected
+end
+
+spec 2.10  # UTF-8 text is written byte for byte.
+  # UTF-8 text
+  expected = "<!DOCTYPE html><html><head><title>Привет, мир</title></head><body><p>Предложение</p></body></html>"
+  Slim.render("spec/utf8.slim", 1) == expected
+  Slim.render_string("spec/utf8.slim") == expected
+end
+
+spec 3.1  # `tag`, `.class`, `#id` and `tag.class#id` write an element;…
+  # basic document
+  expected = "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\"><title>This is a title</title><style>h1 {color: red;}\np {color: green;}</style><style>h2 {color: blue;}</style></head><body><!--Multi-line comment<span>this is wrapped in a comment</span>\n--><!--[if IE]><p>Dat browser is old.</p>\n<![endif]--><h1>This is a slim file</h1><h2>This is blue</h2><span id=\"some-id\" class=\"classname\"><div id=\"hello\" class=\"world world2\"><span><span data-some-var=\"hello world haha\" two-attr=\"fun\">and a hello</span><span><span class=\"deep_nested\"><p>text inside of <p></p>4242text nodeother text node </span></span></span><span class=\"alongside\" pid=\"4242\"><custom-tag id=\"with-id\" pid=\"4242\"><span>ah</span><span>oh</span></custom-tag></span></div></span><div id=\"amazing-div\" some-attr=\"hello\"></div><!--This is a visible comment--><script>var num1 = 8*4;</script><script>var num2 = 8*3;\nalert(\"8 * 3 + 8 * 4 = \" + (num1 + num2));</script></body></html>"
+  pid = 4242
+  Slim.render("spec/basic.slim", 1) == expected
+  pid = 4242
+  Slim.render_string("spec/basic.slim") == expected
+end
+
+spec 3.2  # `tag: tag` nests an element in another on the same line.
+  # inline tags
+  expected = "<ul><li class=\"first\"><a href=\"/a\">A link</a></li><li><a href=\"/b\">B link</a></li></ul><ul><li class=\"first\"><a href=\"/a\">A link</a></li><li><a href=\"/b\">B link</a></li></ul>"
+  Slim.render("spec/inline-tags.slim", 1) == expected
+  Slim.render_string("spec/inline-tags.slim") == expected
+end
+
+spec 3.3  # A line indented deeper than the one before it, by any amount, is…
+  # nested text without indentation
+  expected = "<div class=\"one\"><div class=\"two\"><ah></div></div>"
+  Slim.render("spec/nest-text.slim", 1) == expected
+  Slim.render_string("spec/nest-text.slim") == expected
+end
+
+spec 3.3  # A line indented deeper than the one before it, by any amount, is…
+  # nested comment without indentation
+  expected = "<div class=\"one\"><div class=\"two\"><!--Comment--></div></div>"
+  Slim.render("spec/nest-comment.slim", 1) == expected
+  Slim.render_string("spec/nest-comment.slim") == expected
+end
+
+spec 3.3  # A line indented deeper than the one before it, by any amount, is…
+  # nested elements without indentation
+  expected = "<a><b><c><d></d></c></b></a>"
+  Slim.render("spec/nest-elements.slim", 1) == expected
+  Slim.render_string("spec/nest-elements.slim") == expected
+end
+
+spec 3.4  # `attr="text #{expr}"` and `attr=expr` write an attribute; an…
+  # string attribute
+  expected = "<span attr=\"hello\"></span>"
+  Slim.render("spec/attr-string.slim", 1) == expected
+  Slim.render_string("spec/attr-string.slim") == expected
+end
+
+spec 3.4  # `attr="text #{expr}"` and `attr=expr` write an attribute; an…
+  # string attribute with spaces
+  expected = "<span attr=\"hello world\"></span>"
+  Slim.render("spec/attr-string-spaces.slim", 1) == expected
+  Slim.render_string("spec/attr-string-spaces.slim") == expected
+end
+
+spec 3.4  # `attr="text #{expr}"` and `attr=expr` write an attribute; an…
+  # dynamic class
+  expected = "<span class=\"my-class\">Foo</span>"
+  klass = "my-class"
+  Slim.render("spec/attr-dynamic-class.slim", 1) == expected
+  klass = "my-class"
+  Slim.render_string("spec/attr-dynamic-class.slim") == expected
+end
+
+spec 3.4  # `attr="text #{expr}"` and `attr=expr` write an attribute; an…
+  # call in attribute
+  expected = "<span class=\"foo\"></span>"
+  Slim.render("spec/attr-call.slim", 1) == expected
+  Slim.render_string("spec/attr-call.slim") == expected
+end
+
+spec 3.4  # `attr="text #{expr}"` and `attr=expr` write an attribute; an…
+  # parentheses in attribute
+  expected = "<span class=\"foo\"></span>"
+  Slim.render("spec/attr-parentheses.slim", 1) == expected
+  Slim.render_string("spec/attr-parentheses.slim") == expected
+end
+
+spec 3.4  # `attr="text #{expr}"` and `attr=expr` write an attribute; an…
+  # quotes in interpolated attribute
+  expected = "<input name=\"cris\" value=\"hello\">"
+  person = {"name" => "cris"}
+  Slim.render("spec/interpolation-attr.slim", 1) == expected
+  person = {"name" => "cris"}
+  Slim.render_string("spec/interpolation-attr.slim") == expected
+end
+
+spec 3.4  # `attr="text #{expr}"` and `attr=expr` write an attribute; an…
+  # = at the end of an attribute
+  expected = "<h1 id=\"asdf=\">Hello</h1>"
+  Slim.render("spec/attr-equals.slim", 1) == expected
+  Slim.render_string("spec/attr-equals.slim") == expected
+end
+
+spec 3.4  # `attr="text #{expr}"` and `attr=expr` write an attribute; an…
+  # operators in attributes
+  expected = "<li class=\"y\" data-x data-f>T</li>"
+  a = "1"
+  b = "2"
+  Slim.render("spec/attr-operators.slim", 1) == expected
+  a = "1"
+  b = "2"
+  Slim.render_string("spec/attr-operators.slim") == expected
+end
+
+spec 3.5  # An attribute value is escaped as 2.1 says, even text that already…
+  # escaped attribute
+  expected = "<span attr=\"&quot;Hello&quot; &amp; world\"></span>"
+  val = %{"Hello" & world}
+  Slim.render("spec/attr-escape.slim", 1) == expected
+  val = %{"Hello" & world}
+  Slim.render_string("spec/attr-escape.slim") == expected
+end
+
+spec 3.5  # An attribute value is escaped as 2.1 says, even text that already…
+  # escaped escaped attribute
+  expected = "<span attr=\"&amp;quot;Hello&amp;quot; &amp; world\"></span>"
+  val = %{&quot;Hello&quot; & world}
+  Slim.render("spec/attr-escape.slim", 1) == expected
+  val = %{&quot;Hello&quot; & world}
+  Slim.render_string("spec/attr-escape.slim") == expected
+end
+
+spec 3.6  # An attribute whose value is `true` writes the bare name; `false`…
+  # boolean attributes
+  expected = "<input type=\"checkbox\" checked><input type=\"checkbox\"><input type=\"checkbox\" checked=\"checked\"><input type=\"checkbox\" checked><input type=\"checkbox\"><input type=\"checkbox\" checked=\"hello\">"
+  Slim.render("spec/boolean-attributes.slim", 1) == expected
+  Slim.render_string("spec/boolean-attributes.slim") == expected
+end
+
+spec 3.7  # An element's `.class` names, `class=` values and the `class` of a…
+  # joined classes
+  expected = "<span class=\"foo bar\"></span>"
+  Slim.render("spec/attr-join-class.slim", 1) == expected
+  Slim.render_string("spec/attr-join-class.slim") == expected
+end
+
+spec 3.7  # An element's `.class` names, `class=` values and the `class` of a…
+  # classes joined with a splat
+  expected = "<span class=\"foo bar\" id=\"baz\"></span>"
+  attrs = {"class" => "bar", "id" => "baz"}
+  Slim.render("spec/attr-join-splat.slim", 1) == expected
+  attrs = {"class" => "bar", "id" => "baz"}
+  Slim.render_string("spec/attr-join-splat.slim") == expected
+end
+
+spec 3.7  # An element's `.class` names, `class=` values and the `class` of a…
+  # blank class
+  expected = "<span class=\"quuz\"></span>"
+  Slim.render("spec/attr-blank-class.slim", 1) == expected
+  Slim.render_string("spec/attr-blank-class.slim") == expected
+end
+
+spec 3.8  # `tag *hash` writes each entry of a hash as an attribute; its…
+  # splat attributes
+  expected = "<span class=\"foo\" id=\"bar\"></span>"
+  attrs = {"class" => "foo", "id" => "bar"}
+  Slim.render("spec/attr-splat.slim", 1) == expected
+  attrs = {"class" => "foo", "id" => "bar"}
+  Slim.render_string("spec/attr-splat.slim") == expected
+end
+
+spec 3.9  # Attributes may stand in `(…)`, `[…]` or `{…}` after the tag; the…
+  # attribute wrappers
+  expected = "<div hello=\"world\" foo=\"bar\"></div><div hello=\"world\" foo=\"bar\"></div><div hello=\"world\" foo=\"bar\"></div><div hello=\"4242\"></div><div hello=\"world\" foo=\"bar\"></div><div hello=\"world\" foo=\"bar\"></div>"
+  pid = 4242
+  Slim.render("spec/attribute-wrappers.slim", 1) == expected
+  pid = 4242
+  Slim.render_string("spec/attribute-wrappers.slim") == expected
+end
+
+spec 3.9  # Attributes may stand in `(…)`, `[…]` or `{…}` after the tag; the…
+  # attributes after a wrapper
+  expected = "<a href=\"x\">Link</a><b title=\"y\">Bold</b>"
+  Slim.render("spec/wrapper-then-attribute.slim", 1) == expected
+  Slim.render_string("spec/wrapper-then-attribute.slim") == expected
+end
+
+spec 3.10  # Each attribute expression runs once.
+  # attributes evaluated once
+  expected = "<span class=\"foo\" type=\"bar\"></span>"
+  klass = ""
+  type = ""
+  Slim.render("spec/attr-once.slim", 1) == expected
+  klass = ""
+  type = ""
+  Slim.render_string("spec/attr-once.slim") == expected
+end
+
+spec 3.11  # Attribute names may hold `:`, `-` and `_`.
+  # svg attributes with colons
+  expected = "<div><svg width=\"256\" height=\"448\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><defs><path id=\"shape1\" d=\"M184 144q0 3.25-2.375\"></path><path id=\"shape2\" d=\"M184 144q0 3.25-2.375\"></path></defs></svg></div>"
+  Slim.render("spec/svg.slim", 1) == expected
+  Slim.render_string("spec/svg.slim") == expected
+end
+
+spec 4.1  # `- code` is a line of ris code: `if`/`elsif`/`else`,…
+  # if elsif else
+  expected = "<div><span>this guy is nested</span><span>deeply nested</span><span>true is just true man</span></div>"
+  Slim.render("spec/if-elsif-else.slim", 1) == expected
+  Slim.render_string("spec/if-elsif-else.slim") == expected
+end
+
+spec 4.1  # `- code` is a line of ris code: `if`/`elsif`/`else`,…
+  # case in
+  expected = "<div><span>\"int\" is 123</span></div>"
+  Slim.render("spec/case-in.slim", 1) == expected
+  Slim.render_string("spec/case-in.slim") == expected
+end
+
+spec 4.1  # `- code` is a line of ris code: `if`/`elsif`/`else`,…
+  # case when
+  expected = "<div><span>this guy is nested</span><span>deeply nested</span><span>true is just true man</span></div>"
+  Slim.render("spec/case-when.slim", 1) == expected
+  Slim.render_string("spec/case-when.slim") == expected
+end
+
+spec 4.2  # `ris:`, `iyi:` and `crystal:` open a block of ris code lines.
+  # crystal: code
+  expected = "<p class=\"aa bb cc\"></p>"
+  Slim.render("spec/crystal.slim", 1) == expected
+  Slim.render_string("spec/crystal.slim") == expected
+end
+
+spec 4.2  # `ris:`, `iyi:` and `crystal:` open a block of ris code lines.
+  # ris: code
+  expected = "<p class=\"aa bb\"></p>"
+  Slim.render("spec/ris-code.slim", 1) == expected
+  Slim.render_string("spec/ris-code.slim") == expected
+end
+
+spec 4.2  # `ris:`, `iyi:` and `crystal:` open a block of ris code lines.
+  # iyi: code
+  expected = "<p class=\"aa bb\"></p>"
+  Slim.render("spec/iyi-code.slim", 1) == expected
+  Slim.render_string("spec/iyi-code.slim") == expected
+end
+
+spec 4.4  # `javascript:` and `css:` write a `script` and a `style` element…
+  # javascript
+  expected = "<script src=\"https://somecdn/vue.min.js\"></script><script>var num = 8*3;\nconsole.log(num);</script><script>var num = 8*4;</script><script>new Vue({\n  el: '#app',\n  template: `\n    <div>\n      something\n    </div>\n  `\n})</script>"
+  Slim.render("spec/script.slim", 1) == expected
+  Slim.render_string("spec/script.slim") == expected
+end
+
+spec 4.4  # `javascript:` and `css:` write a `script` and a `style` element…
+  # stylesheets
+  expected = "<style>h1 {color:red;}\np {\n  color:blue;\n}</style><style>h2 {color:green;}</style>"
+  Slim.render("spec/style.slim", 1) == expected
+  Slim.render_string("spec/style.slim") == expected
+end
+
+spec 4.6  # A line starting with `<` is text, as 2.3 says.
+  # raw HTML
+  expected = "<table><tr><td>4242</td></tr></table>"
+  pid = 4242
+  Slim.render("spec/raw-html.slim", 1) == expected
+  pid = 4242
+  Slim.render_string("spec/raw-html.slim") == expected
+end
+
+spec 2.2  # `!= expr` and `tag!= expr` write the value as it is; `==` stops the…
+  # == is not raw output
+  files = {"main.ri" => "module m\nimport slim::{Slim}\nputs Slim.render(\"bad.slim\")\n", "bad.slim" => "div\n  p== \"<b>\"\n"}
+  files.each { |name, text| tmp.file(name, text) }
+  out = ris_in(__DIR__, tmp.path, "ris check main.ri")
+  out.includes?("slim: raw output is `!=`, not `==`, at line 2")
+  out.ends_with?("exit 1\n")
+end
+
+spec 2.7  # An 8 to 64-bit integer is written as its decimal digits, the signed…
+  # signed minimum and maximum, zero and the unsigned maximum
+  digits_kept = true
+  unsigned_max = ""
+  tape do
+    [0_i64, -1_i64, 9223372036854775807_i64, -9223372036854775807_i64 - 1_i64].each do |value|
+      buffer = Slim::TapeBuffer.new
+      Slim.write_escaped(buffer, value)
+      digits_kept = false unless buffer.to_s == value.to_s
+    end
+    buffer = Slim::TapeBuffer.new
+    Slim.write_raw(buffer, 18446744073709551615_u64)
+    unsigned_max = buffer.to_s.copy_to(Program.tape)
+  end
+  digits_kept
+  unsigned_max == "18446744073709551615"
+end
+
+spec 2.8  # `Slim.escape(value)` returns the value's text escaped as 2.1 says;…
+  Slim.escape("<&>\"' café Привет") == "&lt;&amp;&gt;&quot;&#39; café Привет"
+  Slim.escape("plain café") == "plain café"
+  Slim.escape("") == ""
+end
+
+spec 3.8  # `tag *hash` writes each entry of a hash as an attribute; its…
+  # the class expression, then the splat, each once
+  TRACE.set(0)
+  Slim.render_string("spec/splat-once.slim") == "<span class=\"first middle last &amp; more\" title=\"x&lt;y\"></span>"
+  TRACE.get == 12
+end
+
+spec 3.8  # `tag *hash` writes each entry of a hash as an attribute; its…
+  # the same, rendered on the tape
+  TRACE.set(0)
+  Slim.render("spec/splat-once.slim") == "<span class=\"first middle last &amp; more\" title=\"x&lt;y\"></span>"
+  TRACE.get == 12
+end
+
+spec 4.3  # `/ text` is not written; `/! text` is an HTML comment and `/[if…
+  # comments in the basic document
+  pid = 4242
+  page = Slim.render("spec/basic.slim")
+  page.includes?("<!--This is a visible comment-->")
+  page.includes?("<!--[if IE]><p>Dat browser is old.</p>\n<![endif]-->")
+  !page.includes?("nvisible")
+end
+
+spec 4.5  # `doctype html` writes `<!DOCTYPE html>`.
+  pid = 4242
+  Slim.render("spec/basic.slim").starts_with?("<!DOCTYPE html><html>")
+end
+
+spec 3.6  # An attribute whose value is `true` writes the bare name; `false`…
+  # nil leaves the attribute out, id included
+  value = nil
+  Slim.render("spec/attr-nil.slim") == "<span data-k=\"v\"></span>"
+end
+
+spec 2.2  # `!= expr` and `tag!= expr` write the value as it is; `==` stops the…
+  # a value that is neither a String nor an integer, raw and escaped
+  value = 1.5
+  Slim.render("spec/raw-value.slim") == "<p>1.5</p><p>1.5</p>"
 end
