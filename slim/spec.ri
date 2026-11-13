@@ -1,0 +1,86 @@
+module slim/spec
+
+# Test vocabulary for slim's spec blocks: the helpers the templates under
+# spec/ call, sinks and counters for the streaming proofs, and a way to
+# run the compiler that runs the tests on a program of their own.
+
+import std/process::{Process}
+
+pub class Form
+  def text_input(name : Symbol) : String
+    "<input type=\"text\" name=\"#{name.to_s}\" \\>"
+  end
+end
+
+pub def form_for(& : Form -> String) : String
+  form = Form.new
+  inner = yield form
+  "<form>#{inner}</form>"
+end
+
+pub def p(value : T) : T forall T
+  value
+end
+
+pub def f(value : T) : T forall T
+  value
+end
+
+pub def evaluates_to_true : Bool
+  1 == 1
+end
+
+pub def evaluates_to_false : Bool
+  1 == 2
+end
+
+pub def evaluates_to_hello : String
+  "hello"
+end
+
+# A writer with only `<<`, as a consumer of `embed` may have.
+pub class Sink
+  @text : String::Builder
+
+  def initialize
+    @text = String::Builder.new
+  end
+
+  def <<(text : String) : Sink
+    @text << text
+    self
+  end
+
+  def to_s : String
+    @text.to_s
+  end
+end
+
+# The order of a template's class and splat expressions: each call of
+# first_class appends the digit 1 to TRACE, each call of next_attrs 2.
+# Atomic: spec blocks run as tasks, and program state a task reaches
+# has no other writer (ris SPEC 5.1).
+pub TRACE = Atomic(Int32).new(0)
+
+pub def first_class : String
+  TRACE.set(TRACE.get * 10 + 1)
+  "middle"
+end
+
+pub def next_attrs : Hash(String, String)
+  TRACE.set(TRACE.get * 10 + 2)
+  {"class" => "last & more", "title" => "x<y"}.copy_to(Program.tape)
+end
+
+# Runs the compiler that runs these tests, `ris COMMAND`, in *dir* with the
+# package at *root* on IYI_PATH. Returns what it printed, then
+# `exit N`. Linux: the compiler is the test binary's parent process.
+pub def ris_in(root : String, dir : String, command : String) : String
+  script = "P=$(awk '/^PPid/{print $2}' /proc/$PPID/status); " \
+           "RIS=$(tr '\\0' '\\n' < /proc/$P/cmdline | head -1); " \
+           "case \"$RIS\" in */ris|ris) ;; *) RIS=ris ;; esac; " \
+           "cd '#{dir}' && export IYI_PATH=\"#{root}:$($RIS env IYI_PATH)\" " \
+           "&& { #{command.gsub("ris ", "$RIS ")}; } 2>&1; " \
+           "echo \"exit $?\""
+  Process.run("sh", ["-c", script]).or_panic.stdout
+end

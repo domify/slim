@@ -1,8 +1,0 @@
-module refused_outer
-import slim::{Slim}
-
-kept = nil
-tape do
-  kept = Slim.render("../../spec/text-inline.slim")
-end
-puts kept
