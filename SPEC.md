@@ -26,7 +26,7 @@ each clause and its blocks.
   owning it: returned from it, or assigned to a variable of the code
   around a `tape` block.
 * 1.8 A program built against slim as an exported module
-  (`--emit-iyimod`, `--use-iyimod`) renders as one built from source.
+  (`--emit-rimod`, `--use-rimod`) renders as one built from source.
 * 1.9 A template becomes code at compile time: a template that does not
   parse stops the build with an error naming the template's line.
 * 1.10 A compile error in a template's code names the template's line.

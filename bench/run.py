@@ -36,7 +36,7 @@ def main():
     if a.iterations < 1 or a.rounds < 1:
         ap.error('iterations and rounds must be positive')
     build = a.build_dir.resolve(); build.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, IYI_CACHE_DIR=str(build/'cache'), CRYSTAL_CACHE_DIR=str(build/'crystal-cache'))
+    env = dict(os.environ, RIS_CACHE_DIR=str(build/'cache'), CRYSTAL_CACHE_DIR=str(build/'crystal-cache'))
     rows = []
     modes = [('iyi','render'), ('iyi','builder'), ('ris','render'), ('ris','render_string'), ('ris','builder')]
     if a.include_crystal:

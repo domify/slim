@@ -73,13 +73,13 @@ pub def next_attrs : Hash(String, String)
 end
 
 # Runs the compiler that runs these tests, `ris COMMAND`, in *dir* with the
-# package at *root* on IYI_PATH. Returns what it printed, then
+# package at *root* on RIS_PATH. Returns what it printed, then
 # `exit N`. Linux: the compiler is the test binary's parent process.
 pub def ris_in(root : String, dir : String, command : String) : String
   script = "P=$(awk '/^PPid/{print $2}' /proc/$PPID/status); " \
            "RIS=$(tr '\\0' '\\n' < /proc/$P/cmdline | head -1); " \
            "case \"$RIS\" in */ris|ris) ;; *) RIS=ris ;; esac; " \
-           "cd '#{dir}' && export IYI_PATH=\"#{root}:$($RIS env IYI_PATH)\" " \
+           "cd '#{dir}' && export RIS_PATH=\"#{root}:$($RIS env RIS_PATH)\" " \
            "&& { #{command.gsub("ris ", "$RIS ")}; } 2>&1; " \
            "echo \"exit $?\""
   Process.run("sh", ["-c", script]).or_panic.stdout

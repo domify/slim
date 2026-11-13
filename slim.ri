@@ -430,7 +430,7 @@ spec 1.7  # The compiler refuses a `render` result that leaves the tape scope…
   out.ends_with?("exit 1\n")
 end
 
-spec 1.8  # A program built against slim as an exported module…
+spec 1.8  # A program built against slim as an exported module (`--emit-rimod`,…
   # an exported module renders the streaming page and its splat once
   consumer = "module consumer\nimport slim::{Slim}\n\ndef first_class : String\n  \"middle\"\nend\n\ndef next_attrs : Hash(String, String)\n  {\"class\" => \"last & more\", \"title\" => \"x<y\"}.copy_to(Program.tape)\nend\n\npub def page : String\n  text = \"<&>\\\"' café Привет\"\n  raw = \"<b>raw</b>\"\n  blank = \"　 \\t\"\n  classes = \"é & \\\"test\\\"\"\n  number = -9223372036854775807_i64 - 1_i64\n  Slim.render_string(\"#{__DIR__}/spec/streaming.slim\", 1)\nend\n\npub def splat : String\n  Slim.render_string(\"#{__DIR__}/spec/splat-once.slim\", 1)\nend\n"
   producer = "module producer\nimport consumer::{page, splat}\nputs page\nputs splat\n"
@@ -438,7 +438,7 @@ spec 1.8  # A program built against slim as an exported module…
   tmp.file("consumer.ri", consumer)
   tmp.file("producer.ri", producer)
   tmp.file("user.ri", user)
-  out = ris_in(__DIR__, tmp.path, "ris build producer.ri --emit-iyimod modules -o producer && ris build user.ri --use-iyimod modules -o user && ./user")
+  out = ris_in(__DIR__, tmp.path, "ris build producer.ri --emit-rimod modules -o producer && ris build user.ri --use-rimod modules -o user && ./user")
   out.includes?("<span>-9223372036854775808</span></div>\n")
   out.includes?("<span class=\"first middle last &amp; more\" title=\"x&lt;y\"></span>\n")
   out.ends_with?("exit 0\n")

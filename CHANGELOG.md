@@ -6,6 +6,11 @@ the reason; `ris check spec` asks for one per version.
 
 ## Unreleased
 
+### 2026-11-13 · 1.8@887a2e04
+
+ris renamed `--emit-iyimod`/`--use-iyimod` to `--emit-rimod`/`--use-rimod`
+with the .ri rename; the clause names the new flags.
+
 ### 2026-11-13 · 1.1@7c00ff30, 1.2@110945f4, 1.3@698d98bc, 1.4@b12a8f79
 
 ### 2026-11-13 · 1.5@51c6fd0d, 1.6@b9077fee, 1.7@8b751ef1, 1.8@b7fc01c2

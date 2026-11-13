@@ -41,7 +41,7 @@ all benchmark variants before starting sequential, shuffled measurements.
 - In a generic runtime def, write through `append(buffer, text)`, not
   `buffer << text`, after another call has taken `buffer`: ris refuses
   that `<<` when the def comes from an exported module (check.sh's
-  `--use-iyimod` builds).
+  `--use-rimod` builds).
 
 - A change of behaviour gets a SPEC.md clause (with a CHANGELOG.md
   entry), a template under `spec/`, a `spec N.M` block at the end of

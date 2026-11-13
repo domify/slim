@@ -5,5 +5,5 @@
 set -eu
 cd "$(dirname "$0")"
 RIS="${RIS:-ris}"
-export IYI_PATH="$PWD:$("$RIS" env IYI_PATH)"
+export RIS_PATH="$PWD:$("$RIS" env RIS_PATH)"
 "$RIS" check
