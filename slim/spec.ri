@@ -1,3 +1,4 @@
+@[NoSpec("test vocabulary for the spec blocks, not part of the package API")]
 module slim/spec
 
 # Test vocabulary for slim's spec blocks: the helpers the templates under

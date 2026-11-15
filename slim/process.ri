@@ -6,6 +6,7 @@
 # The lexer, the parser and the node tree are toddsundsted/slang 2.0.3's,
 # kept in the same order; templates fail here with their line, and the
 # compiler reports errors in the generated code at the template's line.
+@[NoSpec("compile-time template compiler internals; the spec blocks in slim.ri prove its output through rendered templates")]
 module slim_process
 
 import std/text

@@ -50,10 +50,12 @@ pub struct Slim
   pub struct TapeBuffer
     @writer : String::Builder
 
+    @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
     def initialize(capacity : Int32 = 256)
       @writer = String::Builder.new(capacity)
     end
 
+    @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
     def <<(text : String) : TapeBuffer
       @writer.append(text)
       self
@@ -61,10 +63,12 @@ pub struct Slim
 
     # Text already on the tape, as it is or escaped: the writer reads it
     # where it lies.
+    @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
     def write(text : String) : Nil
       @writer.append(text)
     end
 
+    @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
     def write_escaped(text : String) : Nil
       @writer.append_html_escaped(text)
     end
@@ -80,21 +84,25 @@ pub struct Slim
 
   # Keep the <<-only sink contract: *count* bytes of *text* from *start*.
   # A tape buffer takes them where they lie; any other buffer, as a String.
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_bytes(buffer : B, text : String, start : Int32, count : Int32) : Nil forall B
     buffer << text[start, count] if count > 0
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_bytes(buffer : TapeBuffer, text : String, start : Int32, count : Int32) : Nil
     buffer.write(text[start, count]) if count > 0
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_raw(buffer : B, value : T) : Nil forall B, T
     buffer << value.to_s
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_raw(buffer : B, value : String) : Nil forall B
     write_tape(buffer, value, false)
     nil
@@ -102,26 +110,31 @@ pub struct Slim
 
   # A value on the tape into *buffer*, escaped or not: a tape buffer or
   # writer takes it where it lies; any other buffer, as a String.
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_tape(buffer : TapeBuffer, value : String, escape : Bool) : Nil
     escape ? buffer.write_escaped(value) : buffer.write(value)
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_tape(buffer : String::Builder, value : String, escape : Bool) : Nil
     escape ? buffer.append_html_escaped(value) : buffer.append(value)
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_tape(buffer : B, value : String, escape : Bool) : Nil forall B
     escape ? escape_text(buffer, value.to_s) : (buffer << value.to_s)
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_escaped(buffer : B, value : T) : Nil forall B, T
     escape_text(buffer, value.to_s)
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_escaped(buffer : B, value : String) : Nil forall B
     write_tape(buffer, value, true)
     nil
@@ -129,6 +142,7 @@ pub struct Slim
 
   DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_raw(buffer : B, value : Int8 | Int16 | Int32 | Int64) : Nil forall B
     number = value.to_i64
     if number < 0
@@ -140,16 +154,19 @@ pub struct Slim
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_raw(buffer : B, value : UInt8 | UInt16 | UInt32 | UInt64) : Nil forall B
     write_unsigned(buffer, value.to_u64)
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_escaped(buffer : B, value : Int8 | Int16 | Int32 | Int64 | UInt8 | UInt16 | UInt32 | UInt64) : Nil forall B
     write_raw(buffer, value)
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.write_unsigned(buffer : B, value : UInt64) : Nil forall B
     divisor = 1_u64
     while divisor <= value // 10_u64
@@ -165,11 +182,13 @@ pub struct Slim
   # `buffer << text` as a call. After another call has taken *buffer*, a
   # generic def writes through this: ris refuses that `<<` when the def
   # comes from an exported module.
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.append(buffer : B, text : String) : Nil forall B
     buffer << text
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.escape_text(buffer : B, text : String) : Nil forall B
     start = 0
     i = 0
@@ -213,14 +232,17 @@ pub struct Slim
     text
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.attribute(buffer : B, name : String, value : Bool) : Nil forall B
     buffer << " " << name if value
     nil
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.attribute(buffer : B, name : String, value : Nil) : Nil forall B
   end
 
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.attribute(buffer : B, name : String, value : T) : Nil forall B, T
     buffer << " " << name << "=\""
     write_escaped(buffer, value)
@@ -230,6 +252,7 @@ pub struct Slim
 
   # Returns whether the class attribute has started; no intermediate array
   # or joined string, and the expression producing each value runs once.
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.class_part(buffer : B, value : T, written : Bool) : Bool forall B, T
     text = value.to_s
     return written if text.blank?
@@ -239,6 +262,7 @@ pub struct Slim
   end
 
   # A `*splat` hash: every entry but `class` as an attribute.
+  @[NoSpec("run-time helper the generated template code calls; its output is proved through the template spec blocks")]
   def self.splat(buffer : B, attributes : Hash(K, V)) : Nil forall B, K, V
     attributes.each do |name, value|
       attribute(buffer, name.to_s, value) unless name.to_s == "class"

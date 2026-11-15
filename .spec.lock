@@ -35,3 +35,5 @@
 4.4 693d566c
 4.5 d2f5d120
 4.6 4a571cc7
+nospec slim/process.ri << add add_branch add_class allow_branch? branch? branches? children? classes column_number conditional= document? each_branch each_node element_of first_node? id= indent? indentation initialize kind loc locate make name= next_token parent parse printable_parents_count process_file reset shorthand splat= starts? to_s token unique value value=
+nospec slim/spec.ri << evaluates_to_false evaluates_to_hello evaluates_to_true f first_class form_for initialize next_attrs p ris_in text_input to_s
