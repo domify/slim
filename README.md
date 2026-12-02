@@ -27,7 +27,7 @@ require github.com/domify/slim v0.4.0
 ```ruby
 import github.com/domify/slim::{Slim}
 
-def page(name : String, items : Array(String)) : String
+def page(name: String, items: Array(String)) -> String
   Slim.render("views/page.slim")
 end
 
@@ -48,7 +48,7 @@ For a page that must outlive every scope, such as a cache entry, use
 `render_string`:
 
 ```ruby
-def kept_page(name : String, items : Array(String)) : String
+def kept_page(name: String, items: Array(String)) -> String
   Slim.render_string("views/page.slim")
 end
 ```

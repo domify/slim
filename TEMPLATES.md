@@ -10,7 +10,7 @@ The full syntax table is in the [README](README.md#syntax).
 ```ruby
 import github.com/domify/slim::{Slim}
 
-def page(title : String, items : Array(String)) : String
+def page(title: String, items: Array(String)) -> String
   Slim.render("views/page.slim")
 end
 
