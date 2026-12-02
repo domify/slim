@@ -14,69 +14,69 @@ import std/text
 pub class Token
   # The type of token: ELEMENT, ATTRIBUTE, SPLAT, TEXT, OUTPUT, CONTROL,
   # CODE, COMMENT, DOCTYPE, WRAPPER, NEWLINE or EOF.
-  property type : String
+  property type: String
 
   # If `text_block` is true, `column_number` is the column of the markup
   # character that begins the block of text, not the column of the first
   # text character in the block.
-  property line_number : Int32
-  property column_number : Int32
+  property line_number: Int32
+  property column_number: Int32
 
   # An element's or attribute's name.
-  getter name : String?
+  getter name: String?
 
-  def name=(text : String?) : Nil
+  def name=(text: String?) -> Nil
     @name = text ? text.copy_to(Program.tape) : nil
   end
 
   # The token's text: code, or a string literal for text.
-  getter value : String?
+  getter value: String?
 
-  def value=(text : String?) : Nil
+  def value=(text: String?) -> Nil
     @value = text ? text.copy_to(Program.tape) : nil
   end
 
   # The value is wrapped in `Slim.escape` when it is rendered.
-  property escaped : Bool
+  property escaped: Bool
 
   # The token is on the same line as the previous token.
-  property inline : Bool
+  property inline: Bool
 
   # Comments: `visible` ones are rendered as HTML comments, and
   # `conditional` holds the logic of a conditional comment.
-  property visible : Bool
-  getter conditional : String
+  property visible: Bool
+  getter conditional: String
 
-  def conditional=(text : String) : Nil
+  def conditional=(text: String) -> Nil
     @conditional = text.copy_to(Program.tape)
   end
 
   # A space before/after the token.
-  property prepend_whitespace : Bool
-  property append_whitespace : Bool
+  property prepend_whitespace: Bool
+  property append_whitespace: Bool
 
   # The token is part of a block of raw text.
-  property raw_text : Bool
+  property raw_text: Bool
 
   # The token is the first line of a block of verbatim text.
-  property text_block : Bool
+  property text_block: Bool
 
   # A splat attribute's variable name.
-  getter splat : String?
+  getter splat: String?
 
-  def splat=(text : String?) : Nil
+  def splat=(text: String?) -> Nil
     @splat = text ? text.copy_to(Program.tape) : nil
   end
 
   # An element's `#id` and `.class` names, as string literals.
-  getter id : String?
+  getter id: String?
 
-  def id=(text : String?) : Nil
+  def id=(text: String?) -> Nil
     @id = text ? text.copy_to(Program.tape) : nil
   end
 
   # Space-free names joined by "\0", so a token holds no growing field.
-  @classes : String
+  @classes: String
 
   def initialize
     @type = "EOF"
@@ -98,7 +98,7 @@ pub class Token
   end
 
   # Ready to be read into again: the lexer keeps two tokens.
-  def reset : Nil
+  def reset -> Nil
     @type = "EOF"
     @line_number = 0
     @column_number = 0
@@ -117,13 +117,13 @@ pub class Token
     @classes = ""
   end
 
-  def add_class(value : String) : Nil
+  def add_class(value: String) -> Nil
     return if classes.includes?(value)
     joined = @classes.empty? ? value : "#{@classes}\0#{value}"
     @classes = joined.copy_to(Program.tape)
   end
 
-  def classes : Array(String)
+  def classes -> Array(String)
     @classes.empty? ? [] of String : @classes.split('\0')
   end
 end
@@ -133,10 +133,10 @@ class Lexer
   ATTR_OPEN_CLOSE_MAP         = {'{' => '}', '[' => ']', '(' => ')', ' ' => ' '}
   STRING_OPEN_CLOSE_CHARS_MAP = {'(' => ')', '{' => '}', '[' => ']', '<' => '>'}
 
-  getter token : Token
-  @chars : Array(Char)
+  getter token: Token
+  @chars: Array(Char)
 
-  def initialize(string : String)
+  def initialize(string: String)
     @chars = (string + "\0").chars
     @pos = 0
     @token = Token.new
@@ -149,7 +149,7 @@ class Lexer
     @raw_text_column = 0
   end
 
-  def next_token : Token
+  def next_token -> Token
     loop do
       next_token_internal
       break unless @token.type == "NEWLINE" || @token.type == "WRAPPER"
@@ -160,7 +160,7 @@ class Lexer
     read
   end
 
-  private def next_token_internal : Nil
+  private def next_token_internal -> Nil
     skip_whitespace unless @parsing_text
 
     @token.reset
@@ -302,7 +302,7 @@ class Lexer
     nil
   end
 
-  private def consume_element : Nil
+  private def consume_element -> Nil
     @token.type = "ELEMENT"
     @token.name = "div"
     @last_delimiter = ' '
@@ -330,14 +330,14 @@ class Lexer
     nil
   end
 
-  private def consume_inline_element : Nil
+  private def consume_inline_element -> Nil
     next_char # skip ':'
     skip_whitespace
     consume_element
     nil
   end
 
-  private def consume_element_name : Nil
+  private def consume_element_name -> Nil
     column_number = @column_number
     name = check_raw_text_header(consume_html_valid_name)
     @token.name = name
@@ -354,7 +354,7 @@ class Lexer
     nil
   end
 
-  private def consume_html_valid_name : String
+  private def consume_html_valid_name -> String
     name = ""
     loop do
       c = current_char
@@ -369,7 +369,7 @@ class Lexer
     name
   end
 
-  private def check_raw_text_header(name : String) : String
+  private def check_raw_text_header(name: String) -> String
     if raw = RAWSTUFF[name]?
       @raw_text_column = (@column_number - name.chars.size) + 2
       raw
@@ -378,14 +378,14 @@ class Lexer
     end
   end
 
-  private def consume_splat : Nil
+  private def consume_splat -> Nil
     @token.type = "SPLAT"
     next_char # skip '*'
     @token.value = consume_html_valid_name
     nil
   end
 
-  private def consume_comment : Nil
+  private def consume_comment -> Nil
     @token.type = "COMMENT"
     next_char
     if current_char == '!'
@@ -416,7 +416,7 @@ class Lexer
     nil
   end
 
-  private def consume_control : Nil
+  private def consume_control -> Nil
     @token.type = "CONTROL"
     next_char
     next_char if current_char == ' '
@@ -424,7 +424,7 @@ class Lexer
     nil
   end
 
-  private def consume_output : Nil
+  private def consume_output -> Nil
     @token.type = "OUTPUT"
     if current_char == '!'
       @token.escaped = false
@@ -447,14 +447,14 @@ class Lexer
     nil
   end
 
-  private def consume_text : Nil
+  private def consume_text -> Nil
     @token.type = "TEXT"
     @token.value = "\"#{consume_string('"', '"', true, true)}\""
     @parsing_text = true
     nil
   end
 
-  private def consume_string_interpolation_text : Nil
+  private def consume_string_interpolation_text -> Nil
     @token.type = "TEXT"
     next_char # skip '#'
     next_char # skip '{'
@@ -462,7 +462,7 @@ class Lexer
     nil
   end
 
-  private def consume_string_interpolation : String
+  private def consume_string_interpolation -> String
     maybe_string = false
     text = ""
     loop do
@@ -492,7 +492,7 @@ class Lexer
     text
   end
 
-  private def consume_string(open_char : Char, close_char : Char, escape_double_quotes : Bool, break_on_interpolation : Bool) : String
+  private def consume_string(open_char: Char, close_char: Char, escape_double_quotes: Bool, break_on_interpolation: Bool) -> String
     level = 0
     escaped = false
     maybe_string_interpolation = false
@@ -552,7 +552,7 @@ class Lexer
 
   # The rest of the line; written into a string literal when
   # *escape_double_quotes*.
-  private def consume_line(escape_double_quotes : Bool) : String
+  private def consume_line(escape_double_quotes: Bool) -> String
     line = ""
     loop do
       c = current_char
@@ -566,7 +566,7 @@ class Lexer
 
   # The value after an attribute's `=`. Only that `=` is skipped: the
   # original skipped every one, and `a == b` became `a  b`.
-  private def consume_value(open_char : Char, close_char : Char) : String
+  private def consume_value(open_char: Char, close_char: Char) -> String
     next_char # skip '='
     if current_char == '"'
       next_char
@@ -609,7 +609,7 @@ class Lexer
     value
   end
 
-  private def consume_newline : Nil
+  private def consume_newline -> Nil
     c = current_char
     loop do
       if c == '\r'
@@ -629,34 +629,34 @@ class Lexer
     nil
   end
 
-  private def go_back(count : Int32) : Nil
+  private def go_back(count: Int32) -> Nil
     @column_number -= count
     @pos -= count
     nil
   end
 
-  private def next_char : Char
+  private def next_char -> Char
     @column_number += 1
     @pos += 1 if @pos < @chars.size - 1
     current_char
   end
 
-  private def peek_next_char : Char
+  private def peek_next_char -> Char
     @pos + 1 < @chars.size ? @chars[@pos + 1] : '\0'
   end
 
-  private def current_char : Char
+  private def current_char -> Char
     @chars[@pos]
   end
 
-  private def skip_whitespace : Nil
+  private def skip_whitespace -> Nil
     while current_char == ' ' || current_char == '\t'
       next_char
     end
     nil
   end
 
-  private def unexpected_char : Nil
+  private def unexpected_char -> Nil
     raise "slim: unexpected char '#{current_char}' at line #{@line_number}, column #{@column_number}"
     nil
   end
@@ -664,24 +664,24 @@ end
 
 # The generated code, a line at a time.
 class Writer
-  getter filename : String
+  getter filename: String
 
-  def initialize(@filename : String)
+  def initialize(@filename: String)
     @names = 0
   end
 
-  def <<(line : String) : Writer
+  def <<(line: String) -> Writer
     puts line
     self
   end
 
   # The template position of *token*, for code the compiler may refuse.
-  def loc(token : Token) : String
+  def loc(token: Token) -> String
     "#<loc:#{@filename.inspect},#{token.line_number},#{token.column_number}>"
   end
 
   # A buffer name no other block in this template uses.
-  def unique(buffer : String) : String
+  def unique(buffer: String) -> String
     @names += 1
     "#{buffer}_#{@names}"
   end
@@ -692,14 +692,14 @@ end
 # Every node's data, by index: a tree that grows in place keeps what its
 # rounds make (SPEC 2.1, 3.6).
 class Tree
-  getter kinds : Array(String)
-  getter tokens : Array(Token)
-  getter parents : Array(Int32)
-  getter firsts : Array(Int32)
-  getter lasts : Array(Int32)
-  getter nexts : Array(Int32)
-  getter first_branches : Array(Int32)
-  getter last_branches : Array(Int32)
+  getter kinds: Array(String)
+  getter tokens: Array(Token)
+  getter parents: Array(Int32)
+  getter firsts: Array(Int32)
+  getter lasts: Array(Int32)
+  getter nexts: Array(Int32)
+  getter first_branches: Array(Int32)
+  getter last_branches: Array(Int32)
 
   def initialize
     @kinds = [] of String
@@ -712,7 +712,7 @@ class Tree
     @last_branches = [] of Int32
   end
 
-  def add(kind : String, parent : Int32, token : Token) : Int32
+  def add(kind: String, parent: Int32, token: Token) -> Int32
     id = @kinds.size
     @kinds << kind
     @tokens << token.copy_to(Program.tape)
@@ -730,31 +730,31 @@ end
 struct Node
   SELF_CLOSING_TAGS = ["area", "base", "br", "col", "embed", "hr", "img", "input", "keygen", "link", "menuitem", "meta", "param", "source", "track", "wbr"]
 
-  getter tree : Tree
-  getter id : Int32
+  getter tree: Tree
+  getter id: Int32
 
-  def initialize(@tree : Tree, @id : Int32)
+  def initialize(@tree: Tree, @id: Int32)
   end
 
   # A new child of nothing yet: `add` or `add_branch` links it.
-  def make(kind : String, token : Token) : Node
+  def make(kind: String, token: Token) -> Node
     Node.new(@tree, @tree.add(kind, @id, token))
   end
 
-  def kind : String
+  def kind -> String
     @tree.kinds[@id]
   end
 
-  def token : Token
+  def token -> Token
     @tree.tokens[@id]
   end
 
-  def parent : Node
+  def parent -> Node
     up = @tree.parents[@id]
     up < 0 ? self : Node.new(@tree, up)
   end
 
-  def add(node : Node) : Nil
+  def add(node: Node) -> Nil
     last = @tree.lasts[@id]
     if last < 0
       @tree.firsts[@id] = node.id
@@ -764,7 +764,7 @@ struct Node
     @tree.lasts[@id] = node.id
   end
 
-  def add_branch(node : Node) : Nil
+  def add_branch(node: Node) -> Nil
     last = @tree.last_branches[@id]
     if last < 0
       @tree.first_branches[@id] = node.id
@@ -774,7 +774,7 @@ struct Node
     @tree.last_branches[@id] = node.id
   end
 
-  def each_node(& : Node -> _) : Nil
+  def each_node(& : Node -> _) -> Nil
     at = @tree.firsts[@id]
     while at >= 0
       yield Node.new(@tree, at)
@@ -782,7 +782,7 @@ struct Node
     end
   end
 
-  def each_branch(& : Node -> _) : Nil
+  def each_branch(& : Node -> _) -> Nil
     at = @tree.first_branches[@id]
     while at >= 0
       yield Node.new(@tree, at)
@@ -790,31 +790,31 @@ struct Node
     end
   end
 
-  def first_node? : Bool
+  def first_node? -> Bool
     @tree.firsts[parent.id] == @id
   end
 
-  def branches? : Bool
+  def branches? -> Bool
     @tree.first_branches[@id] >= 0
   end
 
-  def document? : Bool
+  def document? -> Bool
     kind == "document"
   end
 
-  def column_number : Int32
+  def column_number -> Int32
     token.column_number
   end
 
-  def value : String
+  def value -> String
     token.value || ""
   end
 
-  def children? : Bool
+  def children? -> Bool
     @tree.firsts[@id] >= 0
   end
 
-  def printable_parents_count : Int32
+  def printable_parents_count -> Int32
     count = 0
     current = parent
     until current.document? || current.kind == "element" || current.kind == "code" || current.token.text_block || token.text_block
@@ -824,24 +824,24 @@ struct Node
     count
   end
 
-  def indent? : Bool
+  def indent? -> Bool
     !token.inline && printable_parents_count > 0
   end
 
-  def indentation : String
+  def indentation -> String
     "  " * printable_parents_count
   end
 
   # Control nodes: which branches (`else`, `when`, ...) belong to them.
-  def starts?(word : String) : Bool
+  def starts?(word: String) -> Bool
     value == word || value.starts_with?("#{word} ")
   end
 
-  def branch? : Bool
+  def branch? -> Bool
     starts?("else") || starts?("elsif") || starts?("rescue") || starts?("ensure") || starts?("when") || starts?("in")
   end
 
-  def allow_branch?(branch : Node) : Bool
+  def allow_branch?(branch: Node) -> Bool
     return false unless branch.kind == "control"
     if starts?("if")
       branch.starts?("else") || branch.starts?("elsif")
@@ -854,7 +854,7 @@ struct Node
     end
   end
 
-  def to_s(w : Writer, buffer : String) : Nil
+  def to_s(w: Writer, buffer: String) -> Nil
     if kind == "document"
       w << "#<loc:push>"
       each_node { |node| node.to_s(w, buffer) }
@@ -879,7 +879,7 @@ struct Node
     # Attributes are written by their element.
   end
 
-  private def element(w : Writer, buffer : String) : Nil
+  private def element(w: Writer, buffer: String) -> Nil
     name = token.name || "div"
     attributes = [] of Node
     each_node { |node| attributes << node if node.kind == "attribute" }
@@ -916,16 +916,16 @@ struct Node
     w << "#{buffer} << \" \"" if token.append_whitespace
   end
 
-  private def first_child? : Bool
+  private def first_child? -> Bool
     first_node? && (parent.kind == "element" || parent.document?)
   end
 
-  private def empty_parent? : Bool
+  private def empty_parent? -> Bool
     parent_value = parent.value
     parent.token.text_block && parent_value.size >= 2 && parent_value.starts_with?("\"") && parent_value.ends_with?("\"") && parent_value[1, parent_value.size - 2].blank?
   end
 
-  private def text(w : Writer, buffer : String) : Nil
+  private def text(w: Writer, buffer: String) -> Nil
     w << "#{buffer} << \" \"" if token.prepend_whitespace
     w << "#{buffer} << \"\\n\"" if token.raw_text && !first_child? && !token.text_block && !empty_parent? && !token.inline
     w << "#{buffer} << \"#{indentation}\"" if indent? && token.raw_text
@@ -946,14 +946,14 @@ struct Node
   end
 
   # A `ris:`, `crystal:` or `iyi:` block: its lines are code, as they are.
-  private def code(w : Writer, node : Node) : Nil
+  private def code(w: Writer, node: Node) -> Nil
     unless node.value.blank?
       w << "#{node.indent? ? node.indentation : ""}#{w.loc(node.token)}#{node.value}"
     end
     node.each_node { |child| code(w, child) }
   end
 
-  private def comment(w : Writer, buffer : String) : Nil
+  private def comment(w: Writer, buffer: String) -> Nil
     return unless token.visible
     conditional = token.conditional
     w << "#{buffer} << \"#{indentation}\"" if indent?
@@ -970,7 +970,7 @@ struct Node
 end
 
 # The nearest element at or above *node*, which an attribute belongs to.
-def element_of(node : Node) : Node
+def element_of(node: Node) -> Node
   until node.kind == "element" || node.document?
     node = node.parent
   end
@@ -980,7 +980,7 @@ end
 # Builds the node tree the way the original Parser does: a node's parent is
 # the nearest earlier node in a column to its left, and `else`/`when`-like
 # control lines join the `if`/`case` in their own column.
-def parse(text : String, tree : Tree) : Node
+def parse(text: String, tree: Tree) -> Node
   lexer = Lexer.new(text)
   root = Token.new
   root.column_number = 1
@@ -1038,7 +1038,7 @@ def parse(text : String, tree : Tree) : Node
 end
 
 # An attribute token for an element's `.name` or `#id`.
-def shorthand(node : Node, element : Token, name : String, value : String) : Nil
+def shorthand(node: Node, element: Token, name: String, value: String) -> Nil
   attribute = Token.new
   attribute.type = "ATTRIBUTE"
   attribute.name = name
@@ -1049,7 +1049,7 @@ def shorthand(node : Node, element : Token, name : String, value : String) : Nil
   node.add(node.make("attribute", attribute))
 end
 
-def process_file(filename : String, buffer : String) : Nil
+def process_file(filename: String, buffer: String) -> Nil
   w = Writer.new(filename)
   tree = Tree.new
   parse(File.read(filename), tree).to_s(w, buffer)
@@ -1057,7 +1057,7 @@ end
 
 # Where `embed` reads *template* from when it is written in *caller*: the
 # template itself when absolute, otherwise beside the caller.
-def locate(written : String, caller : String) : String
+def locate(written: String, caller: String) -> String
   # The compiler hands a macro a literal as `::String.view("...")`.
   first = written.index('"')
   last = written.rindex('"')
