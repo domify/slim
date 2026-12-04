@@ -774,7 +774,7 @@ struct Node
     @tree.last_branches[@id] = node.id
   end
 
-  def each_node(& : Node -> _) -> Nil
+  def each_node(&: Node -> _) -> Nil
     at = @tree.firsts[@id]
     while at >= 0
       yield Node.new(@tree, at)
@@ -782,7 +782,7 @@ struct Node
     end
   end
 
-  def each_branch(& : Node -> _) -> Nil
+  def each_branch(&: Node -> _) -> Nil
     at = @tree.first_branches[@id]
     while at >= 0
       yield Node.new(@tree, at)

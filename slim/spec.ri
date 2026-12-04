@@ -13,7 +13,7 @@ pub class Form
   end
 end
 
-pub def form_for(& : Form -> String) -> String
+pub def form_for(&: Form -> String) -> String
   form = Form.new
   inner = yield form
   "<form>#{inner}</form>"
