@@ -4,7 +4,10 @@ Notable changes to slim. Every change to SPEC.md gets a heading
 `### DATE · N.M@VERSION` naming each clause version it records, then
 the reason; `ris check spec` asks for one per version.
 
-## Unreleased
+## v0.5.0 · 2026-12-18
+
+Follows ris 0.2.0: the new def signature (ris SPEC 7.7) and the .ri
+rename. Code written for v0.4.0 and older ris does not build here.
 
 ### 2026-11-13 · 1.8@887a2e04
 
